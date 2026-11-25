@@ -167,3 +167,152 @@ function T.Families(class)
     local tr = ModuleTraining(class)
     return tr and tr.ranks or nil
 end
+
+---------------------------------------------------------------------------
+-- Counts
+---------------------------------------------------------------------------
+local NEXT_RANKS = 5
+local MAX_SLOT = 180
+
+function T.CharKey() return tostring(GetRealmName()) .. "-" .. tostring(UnitName("player")) end
+
+local function IgnoreTable(create)
+    local all = BFA.db.training.ignore
+    if not all and create then all = {} BFA.db.training.ignore = all end
+    local mine = all and all[T.CharKey()]
+    if not mine and create then mine = {} all[T.CharKey()] = mine end
+    return mine
+end
+
+function T.IsIgnored(family)
+    local t = IgnoreTable(false)
+    return t and t[family] == true or false
+end
+
+function T.SetIgnored(family, on)
+    IgnoreTable(true)[family] = on and true or nil
+    Log("keep low rank " .. family .. " = " .. tostring(on and true or false))
+end
+
+-- Fill missing spell IDs from the spellbook by name and rank text.
+local function FillFromSpellbook(families)
+    local missing = false
+    for _, list in pairs(families) do
+        for _, e in ipairs(list) do if not e.spell then missing = true end end
+    end
+    if not missing or not GetNumSpellTabs then return end
+    for tab = 1, GetNumSpellTabs() do
+        local _, _, offset, count = GetSpellTabInfo(tab)
+        for i = offset + 1, offset + count do
+            local name, sub = GetSpellBookItemName(i, "spell")
+            local list = name and families[name]
+            if list then
+                local rank = T.ParseRank(sub) or 1
+                for _, e in ipairs(list) do
+                    if e.rank == rank and not e.spell then
+                        local _, id = GetSpellBookItemInfo(i, "spell")
+                        if type(id) == "number" then
+                            e.spell = id
+                            Log(string.format("spell id from spellbook: %s %d = %d", name, rank, id))
+                        end
+                    end
+                end
+            end
+        end
+    end
+end
+
+local function Known(e) return e.spell ~= nil and IsPlayerSpell(e.spell) == true end
+
+-- Is the rank below entry i known? When the table has no entry for it (talent spells: the trainer lists only rank 2
+-- and up), the player must know some rank of the spell by name.
+local function PrevKnown(family, list, i)
+    local e = list[i]
+    if e.rank <= 1 then return true end
+    local prev = list[i - 1]
+    if prev and prev.rank == e.rank - 1 then return Known(prev) end
+    return GetSpellInfo and GetSpellInfo(family) ~= nil or false
+end
+
+-- Spell IDs on the action bars, through macros when GetMacroSpell exists.
+local function BarSpells()
+    local out = {}
+    for slot = 1, MAX_SLOT do
+        if HasAction(slot) then
+            local kind, id = GetActionInfo(slot)
+            if kind == "macro" then
+                id = GetMacroSpell and GetMacroSpell(id) or nil
+            elseif kind ~= "spell" then
+                id = nil
+            end
+            if type(id) == "number" then out[#out + 1] = id end
+        end
+    end
+    return out
+end
+
+local function ByLevelName(a, b)
+    if a.level ~= b.level then return a.level < b.level end
+    return a.family < b.family
+end
+
+function T.Recompute()
+    if UnitAffectingCombat("player") then
+        T.dirty = true
+        return nil
+    end
+    local class = select(2, UnitClass("player"))
+    local families = T.Families(class)
+    if not families then return nil end
+    local ok, err = pcall(FillFromSpellbook, families)
+    if not ok then Log("spellbook fill failed: " .. tostring(err)) end
+    local level = UnitLevel("player")
+    local result = { class = class, level = level, trainable = {}, stale = {}, nextRanks = {}, cost = 0 }
+    local byspell, knownRank, nextAll = {}, {}, {}
+    for family, list in pairs(families) do
+        local top = 0
+        for i, e in ipairs(list) do
+            if e.spell then byspell[e.spell] = { family = family, rank = e.rank } end
+            if Known(e) then top = e.rank end
+            local prevKnown = PrevKnown(family, list, i)
+            if not Known(e) and prevKnown and e.level <= level then
+                result.trainable[#result.trainable + 1] = { family = family, rank = e.rank, level = e.level, cost = e.cost }
+                result.cost = result.cost + (e.cost or 0)
+            end
+        end
+        knownRank[family] = top
+        -- Next ranks: only families whose rank 1 is known or trainable now.
+        local first = list[1]
+        if first and (Known(first) or (first.level <= level and PrevKnown(family, list, 1))) then
+            for _, e in ipairs(list) do
+                if e.level > level then nextAll[#nextAll + 1] = { family = family, rank = e.rank, level = e.level } end
+            end
+        end
+    end
+    table.sort(result.trainable, ByLevelName)
+    table.sort(nextAll, ByLevelName)
+    for i = 1, math.min(NEXT_RANKS, #nextAll) do result.nextRanks[i] = nextAll[i] end
+    T.byspell = byspell
+    T.knownRank = knownRank
+    local okBar, spells = pcall(BarSpells)
+    if not okBar then
+        Log("action bar scan failed: " .. tostring(spells))
+        spells = {}
+    end
+    local lowest = {}
+    for _, id in ipairs(spells) do
+        local b = byspell[id]
+        if b and b.rank < (knownRank[b.family] or 0) and not T.IsIgnored(b.family) then
+            if not lowest[b.family] or b.rank < lowest[b.family] then lowest[b.family] = b.rank end
+        end
+    end
+    for family, rank in pairs(lowest) do
+        result.stale[#result.stale + 1] = { family = family, barRank = rank, knownRank = knownRank[family] }
+    end
+    table.sort(result.stale, function(a, b) return a.family < b.family end)
+    T.dirty = false
+    T.result = result
+    Log(string.format("recompute level %d: %d to train, %d old on bars, cost %d", level, #result.trainable,
+        #result.stale, result.cost))
+    return result
+end

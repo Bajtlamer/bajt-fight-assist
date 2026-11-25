@@ -145,5 +145,96 @@ T.Capture("ROGUE")
 check(db.training.ROGUE.families["Sinister Strike"][2].spell == nil, "non-number spell id stored as nil")
 resetTrainer(); T.Capture("ROGUE")
 
+---------------------------------------------------------------------------
+-- Task 3: counts
+---------------------------------------------------------------------------
+local SS = { 1752, 1757, 1758, 1759, 1760 }
+local function setFamilies()
+    db.training.ROGUE = { captured = 1, families = {
+        ["Sinister Strike"] = {
+            { rank = 1, spell = SS[1], level = 1, cost = 10 }, { rank = 2, spell = SS[2], level = 6, cost = 100 },
+            { rank = 3, spell = SS[3], level = 14, cost = 900 }, { rank = 4, spell = SS[4], level = 22, cost = 2900 },
+            { rank = 5, spell = SS[5], level = 30, cost = 5000 } },
+        -- A talent spell: the trainer lists only rank 2 and up.
+        ["Hemorrhage"] = { { rank = 2, spell = 17347, level = 46, cost = 7000 } },
+    } }
+end
+local known = {}
+function IsPlayerSpell(id) return known[id] or false end
+local level = 26
+function UnitLevel() return level end
+local inCombat = false
+function UnitAffectingCombat() return inCombat end
+local bars = {}
+function HasAction(slot) return bars[slot] ~= nil end
+function GetActionInfo(slot) local b = bars[slot] if b then return b[1], b[2] end end
+local macros = { [7] = SS[1] }
+function GetMacroSpell(index) return macros[index] end
+function GetRealmName() return "Realm" end
+function GetNumSpellTabs() return 0 end
+local function has(list, family)
+    for _, e in ipairs(list) do if e.family == family then return true end end
+    return false
+end
+
+setFamilies()
+known = { [SS[1]] = true, [SS[2]] = true, [SS[3]] = true }
+local r = T.Recompute and T.Recompute() or { trainable = {}, stale = {}, nextRanks = {} }
+check(#r.trainable == 1 and r.trainable[1].family == "Sinister Strike" and r.trainable[1].rank == 4, "rank 4 trainable")
+check(r.cost == 2900, "cost summed")
+check(r.nextRanks[1] and r.nextRanks[1].family == "Sinister Strike" and r.nextRanks[1].rank == 5 and r.nextRanks[1].level == 30,
+    "next rank listed")
+check(not has(r.nextRanks, "Hemorrhage"), "next ranks skip a family whose rank 1 is out of reach")
+check(T.byspell and T.byspell[SS[2]] and T.byspell[SS[2]].family == "Sinister Strike" and T.byspell[SS[2]].rank == 2,
+    "spell index built")
+level = 46
+check(not has(T.Recompute().trainable, "Hemorrhage"), "talent rank 2 not trainable without rank 1")
+function GetSpellInfo(name) if name == "Hemorrhage" then return "Hemorrhage", nil, "icon", 0, 0, 0, 16511 end end
+check(has(T.Recompute().trainable, "Hemorrhage"), "rank 2 trainable once the talent (rank 1) is known")
+function GetSpellInfo() return nil end
+level = 26
+
+bars = { [1] = { "spell", SS[2] }, [2] = { "macro", 7 }, [3] = { "macro", 8 }, [4] = { "item", 5 }, [180] = { "spell", SS[3] } }
+local s = T.Recompute().stale
+check(#s == 1 and s[1].family == "Sinister Strike" and s[1].barRank == 1 and s[1].knownRank == 3,
+    "one stale entry, lowest bar rank, macros counted")
+T.SetIgnored("Sinister Strike", true)
+check(T.IsIgnored("Sinister Strike") and db.training.ignore["Realm-Bajt"]["Sinister Strike"] == true, "ignore stored per character")
+check(#T.Recompute().stale == 0, "ignored family never stale")
+check(#T.Recompute().trainable == 1, "ignored family still trainable")
+T.SetIgnored("Sinister Strike", false)
+local saveMacro = GetMacroSpell
+GetMacroSpell = nil
+local okNoMacro, rNoMacro = pcall(T.Recompute)
+check(okNoMacro and rNoMacro and #rNoMacro.stale == 1 and rNoMacro.stale[1].barRank == 2,
+    "missing GetMacroSpell: spell buttons only, no error")
+GetMacroSpell = saveMacro
+bars = {}
+
+-- Spell IDs missing from the capture are filled from the spellbook
+setFamilies()
+db.training.ROGUE.families["Sinister Strike"][3].spell = nil
+function GetNumSpellTabs() return 1 end
+function GetSpellTabInfo() return "General", "tex", 0, 2 end
+function GetSpellBookItemName(i) if i == 1 then return "Sinister Strike", "Rank 3" end return "Stealth", "" end
+function GetSpellBookItemInfo(i) if i == 1 then return "SPELL", SS[3] end return "SPELL", 1784 end
+T.Recompute()
+check(db.training.ROGUE.families["Sinister Strike"][3].spell == SS[3], "id filled from spellbook")
+function GetNumSpellTabs() return 0 end
+
+inCombat = true
+T.dirty = false
+check(T.Recompute() == nil and T.dirty == true, "no recompute in combat")
+inCombat = false
+
+level, known = 1, { [SS[1]] = true }
+local r1 = T.Recompute()
+check(r1 and #r1.trainable == 0 and #r1.stale == 0, "level 1: zero")
+db.training.ROGUE = nil
+check(T.Recompute() == nil, "no rank table: no result")
+setFamilies()
+level, known = 26, { [SS[1]] = true, [SS[2]] = true, [SS[3]] = true }
+T.Recompute()
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")
