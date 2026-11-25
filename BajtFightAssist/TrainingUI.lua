@@ -294,7 +294,9 @@ end
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "TRAINER_SHOW",
     "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS" }) do
-    ev:RegisterEvent(e)
+    -- WoW Forever does not know every event (LEARNED_SPELL_IN_TAB raises); skip and log those.
+    local ok = pcall(ev.RegisterEvent, ev, e)
+    if not ok then BFA:Log("Train", "event not available in this client: " .. e) end
 end
 ev:SetScript("OnEvent", function(_, event, ...)
     if not BFA.db or not T.Def() then return end

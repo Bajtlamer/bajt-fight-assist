@@ -5,7 +5,17 @@ local root = arg[1]
 local mt = {}
 local function stub() return setmetatable({}, mt) end
 mt.__index = function() return function() return stub() end end
-function CreateFrame() return stub() end
+-- Frames record their events; an event unknown to WoW Forever raises like the real client.
+local registered = {}
+local UNKNOWN_EVENTS = { LEARNED_SPELL_IN_TAB = true }
+function CreateFrame()
+    local f = stub()
+    f.RegisterEvent = function(_, e)
+        if UNKNOWN_EVENTS[e] then error('Attempt to register unknown event "' .. e .. '"') end
+        registered[e] = true
+    end
+    return f
+end
 UIParent = stub()
 Minimap = setmetatable({ GetWidth = function() return 140 end, GetCenter = function() return 50, 50 end,
     GetEffectiveScale = function() return 1 end }, mt)
@@ -40,6 +50,12 @@ for line in io.lines(root .. "/BajtFightAssist/BajtFightAssist.toc") do
 end
 BFA.OnEvent("ADDON_LOADED", "BajtFightAssist")
 local db = BFA.db
+
+---------------------------------------------------------------------------
+-- Event registration survives events the client does not know
+---------------------------------------------------------------------------
+check(registered.UNIT_SPELLCAST_SUCCEEDED and registered.TRAINER_SHOW and registered.UPDATE_MACROS
+    and registered.ACTIONBAR_SLOT_CHANGED, "all known training events registered despite an unknown one")
 
 ---------------------------------------------------------------------------
 -- Task 1: probe
