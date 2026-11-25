@@ -353,3 +353,90 @@ function T.OnCombatEnd()
     unreadableLogged = false
     if T.dirty then T.Recompute() end
 end
+
+---------------------------------------------------------------------------
+-- Trainers and the nearest one
+---------------------------------------------------------------------------
+function T.Def() return ModuleTraining(select(2, UnitClass("player"))) end
+
+local droppedLogged = {}
+
+-- Seed list merged with the visited trainers (stored entry wins), player's faction only, maps the client knows.
+function T.Trainers()
+    local def = T.Def()
+    if not def then return {} end
+    local stored = BFA.db.trainers[def.class] or {}
+    local faction = UnitFactionGroup("player")
+    local out, seen = {}, {}
+    local function Add(e)
+        if e.faction ~= faction then return end
+        if C_Map and C_Map.GetMapInfo and not C_Map.GetMapInfo(e.mapID) then
+            if not droppedLogged[e.npc] then
+                droppedLogged[e.npc] = true
+                Log(string.format("trainer %s map %s unknown, not shown", tostring(e.name), tostring(e.mapID)))
+            end
+            return
+        end
+        out[#out + 1] = e
+    end
+    for _, e in ipairs(def.trainers or {}) do
+        seen[e.npc] = true
+        Add(stored[e.npc] or e)
+    end
+    local extra = {}
+    for npc, e in pairs(stored) do if not seen[npc] then extra[#extra + 1] = e end end
+    table.sort(extra, function(a, b) return a.npc < b.npc end)
+    for _, e in ipairs(extra) do Add(e) end
+    return out
+end
+
+local function WorldPos(mapID, x, y)
+    local cont, pos = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(x, y))
+    if not cont or not pos then return nil end
+    local wx, wy = pos:GetXY()
+    return cont, wx, wy
+end
+
+-- Fallback when distances cannot be compared: the trainer confirmed last, else the first in the list.
+local function Fallback(list)
+    local best
+    for _, e in ipairs(list) do
+        if e.confirmed and (not best or (e.seen or 0) > (best.seen or 0)) then best = e end
+    end
+    return best or list[1]
+end
+
+-- Returns trainer, yards, where: "here" (same continent), "map" (same map, no world positions),
+-- "other" (no comparable trainer, picked by the fallback rule), "unknown" (player position unknown).
+function T.Nearest()
+    local list = T.Trainers()
+    if #list == 0 then return nil, nil, "unknown" end
+    local map = C_Map.GetBestMapForUnit("player")
+    local pos = map and C_Map.GetPlayerMapPosition(map, "player")
+    if not pos then return nil, nil, "unknown" end
+    local px, py = pos:GetXY()
+    if C_Map.GetWorldPosFromMapPos and CreateVector2D then
+        local pc, wx, wy = WorldPos(map, px, py)
+        local best, bestD
+        if pc then
+            for _, e in ipairs(list) do
+                local c, ex, ey = WorldPos(e.mapID, e.x, e.y)
+                if c == pc then
+                    local d = math.sqrt((ex - wx) ^ 2 + (ey - wy) ^ 2)
+                    if not bestD or d < bestD then best, bestD = e, d end
+                end
+            end
+        end
+        if best then return best, bestD, "here" end
+    else
+        local best, bestD
+        for _, e in ipairs(list) do
+            if e.mapID == map then
+                local d = (e.x - px) ^ 2 + (e.y - py) ^ 2
+                if not bestD or d < bestD then best, bestD = e, d end
+            end
+        end
+        if best then return best, nil, "map" end
+    end
+    return Fallback(list), nil, "other"
+end

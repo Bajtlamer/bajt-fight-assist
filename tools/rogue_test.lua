@@ -39,6 +39,14 @@ local fails = 0
 local function check(cond, text) print((cond and "PASS " or "FAIL ") .. text) if not cond then fails = fails + 1 end end
 
 check(BFA.modules.Rogue ~= nil, "Rogue module registered")
+local tr = BFA.modules.Rogue.training
+local seedOk, factions = tr and tr.class == "ROGUE" and #tr.trainers > 0, {}
+for _, e in ipairs(tr and tr.trainers or {}) do
+    factions[e.faction] = true
+    seedOk = seedOk and type(e.npc) == "number" and type(e.name) == "string" and type(e.mapID) == "number"
+        and e.x > 0 and e.x < 1 and e.y > 0 and e.y < 1 and not e.confirmed
+end
+check(seedOk and factions.Alliance and factions.Horde, "training seed list: both factions, valid unconfirmed entries")
 local throw = BFA.modules.Rogue.ranged[1]
 check(throw and throw.id == 2764 and throw.primary, "Throw is the primary ranged attack")
 check(throw and throw.label == "THROW IN RANGE", "the badge says THROW IN RANGE while Throw reaches the target")

@@ -162,8 +162,40 @@ local function ComboUpdate(unit)
     return COMBO_STATE[math.min(points, 5)], icon, tostring(points), string.format("%d combo points", points)
 end
 
+-- Rogue trainers for the trainer finder, capital cities first per faction. Source: classic (1.12) trainer data recalled
+-- from memory, positions approximate (0..1 map coordinates, modern uiMapIDs). None is confirmed: an entry is confirmed
+-- and corrected when the player opens that trainer (BajtFightAssistDB.trainers.ROGUE). Maps the client does not know
+-- are skipped and logged.
+local TRAINERS = {
+    -- Alliance
+    { npc = 918, name = "Osborne the Night Man", faction = "Alliance", mapID = 1453, x = 0.746, y = 0.526 }, -- Stormwind, Old Town
+    { npc = 5165, name = "Hulfdan Blackbeard", faction = "Alliance", mapID = 1455, x = 0.518, y = 0.146 },   -- Ironforge
+    { npc = 5166, name = "Ormyr Flinteye", faction = "Alliance", mapID = 1455, x = 0.520, y = 0.150 },
+    { npc = 5167, name = "Fenthwick", faction = "Alliance", mapID = 1455, x = 0.515, y = 0.152 },
+    { npc = 4163, name = "Syurna", faction = "Alliance", mapID = 1457, x = 0.370, y = 0.219 },               -- Darnassus
+    { npc = 4214, name = "Erion Shadewhisper", faction = "Alliance", mapID = 1457, x = 0.369, y = 0.217 },
+    { npc = 915, name = "Jorik Kerridan", faction = "Alliance", mapID = 1429, x = 0.503, y = 0.396 },        -- Northshire
+    { npc = 917, name = "Keryn Sylvius", faction = "Alliance", mapID = 1429, x = 0.439, y = 0.658 },         -- Goldshire
+    { npc = 916, name = "Solm Hargrin", faction = "Alliance", mapID = 1426, x = 0.284, y = 0.675 },          -- Coldridge Valley
+    { npc = 1234, name = "Hogral Bakkan", faction = "Alliance", mapID = 1426, x = 0.476, y = 0.416 },        -- Kharanos
+    { npc = 3594, name = "Frahun Shadewhisper", faction = "Alliance", mapID = 1438, x = 0.596, y = 0.386 },  -- Shadowglen
+    -- Horde
+    { npc = 3328, name = "Ormok", faction = "Horde", mapID = 1454, x = 0.438, y = 0.547 },                   -- Orgrimmar, Cleft of Shadow
+    { npc = 3401, name = "Shenthul", faction = "Horde", mapID = 1454, x = 0.432, y = 0.538 },
+    { npc = 3327, name = "Gest", faction = "Horde", mapID = 1454, x = 0.441, y = 0.542 },
+    { npc = 4582, name = "Carolyn Ward", faction = "Horde", mapID = 1458, x = 0.836, y = 0.719 },            -- Undercity, Rogues' Quarter
+    { npc = 4583, name = "Miles Dexter", faction = "Horde", mapID = 1458, x = 0.838, y = 0.733 },
+    { npc = 4584, name = "Gregory Charles", faction = "Horde", mapID = 1458, x = 0.854, y = 0.722 },
+    { npc = 3155, name = "Rwag", faction = "Horde", mapID = 1411, x = 0.427, y = 0.693 },                    -- Valley of Trials
+    { npc = 3170, name = "Kaplak", faction = "Horde", mapID = 1411, x = 0.522, y = 0.437 },                  -- Razor Hill
+    { npc = 2122, name = "David Trias", faction = "Horde", mapID = 1420, x = 0.309, y = 0.666 },             -- Deathknell
+    { npc = 2130, name = "Marion Call", faction = "Horde", mapID = 1420, x = 0.613, y = 0.527 },             -- Brill
+}
+
 BFA:RegisterModule("Rogue", {
     apiVersion = 1,
+    -- Trainer finder and rank reminder (Core Training.lua). The rank table comes from the first trainer visit.
+    training = { class = "ROGUE", trainers = TRAINERS },
     -- Throw is the ranged attack: the badge says THROW IN RANGE while it reaches the target, MELEE ATTACK when the target
     -- is closer than its minimum range and OUT OF RANGE beyond it. Range 5-30 yd is the fallback when the client gives none
     -- (the minimum is not confirmed: the log shows Throw "in" only from about 8 yd and "out" at 30-35 yd).

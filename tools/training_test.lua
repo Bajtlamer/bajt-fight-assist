@@ -294,5 +294,65 @@ check(okOR and db.oldRankFloat == false, "/bfa oldrank off")
 SlashCmdList["BAJTFIGHTASSIST"]("oldrank on")
 check(db.oldRankFloat == true, "/bfa oldrank on")
 
+---------------------------------------------------------------------------
+-- Task 5: trainers and nearest
+---------------------------------------------------------------------------
+-- World: maps on continent 0 (Stormwind 1453, Elwynn 1429) and 1 (Darnassus 1457, Orgrimmar 1454); 1414 is
+-- continent 2 without trainers. World position = map origin + x * 1000 yd.
+local WORLD = { [1453] = { 0, 0, 0, "Stormwind City" }, [1429] = { 0, 1000, 0, "Elwynn Forest" },
+    [1457] = { 1, 0, 0, "Darnassus" }, [1454] = { 1, 5000, 0, "Orgrimmar" }, [1414] = { 2, 0, 0, "Kalimdor Isle" } }
+function CreateVector2D(x, y) return { x = x, y = y, GetXY = function(self) return self.x, self.y end } end
+C_Map.GetWorldPosFromMapPos = function(mapID, v)
+    local w = WORLD[mapID]
+    if not w then return nil end
+    return w[1], CreateVector2D(w[2] + v.x * 1000, w[3] + v.y * 1000)
+end
+C_Map.GetMapInfo = function(mapID) local w = WORLD[mapID] return w and { name = w[4] } or nil end
+local player = { map = 1429, x = 0.5, y = 0.5 }
+C_Map.GetBestMapForUnit = function() return player.map end
+C_Map.GetPlayerMapPosition = function()
+    if not player.x then return nil end
+    return CreateVector2D(player.x, player.y)
+end
+local A1 = { npc = 1, name = "A1", faction = "Alliance", mapID = 1453, x = 0.5, y = 0.5 }   -- 1000 yd from player
+local A2 = { npc = 2, name = "A2", faction = "Alliance", mapID = 1429, x = 0.6, y = 0.5 }   -- 100 yd from player
+local A3 = { npc = 3, name = "A3", faction = "Alliance", mapID = 1457, x = 0.5, y = 0.5 }
+local AX = { npc = 4, name = "AX", faction = "Alliance", mapID = 9999, x = 0.5, y = 0.5 }   -- map unknown to the client
+local H1 = { npc = 5, name = "H1", faction = "Horde", mapID = 1454, x = 0.5, y = 0.5 }
+BFA:RegisterModule("TrainingTest", { apiVersion = 1, training = { class = "ROGUE", trainers = { A1, A2, A3, AX, H1 } } })
+db.trainers.ROGUE = {}
+check(T.Def and T.Def() and T.Def().class == "ROGUE", "module training table found")
+local list = T.Trainers and T.Trainers() or {}
+check(#list == 3 and list[1].npc == 1 and list[3].npc == 3, "faction filter, unknown map dropped, seed order kept")
+check(logged("trainer AX map 9999 unknown") == 1, "unknown map logged")
+T.Trainers()
+check(logged("trainer AX map 9999 unknown") == 1, "unknown map logged once")
+local t, yd, where = T.Nearest()
+check(t and t.npc == 2 and math.floor(yd + 0.5) == 100 and where == "here", "nearest on the continent")
+db.trainers.ROGUE[2] = { npc = 2, name = "A2 real", faction = "Alliance", mapID = 1429, x = 0.9, y = 0.5, confirmed = true, seen = 5 }
+local merged = T.Trainers()
+check(merged[2].name == "A2 real" and merged[2].confirmed, "stored trainer overrides the seed entry")
+db.trainers.ROGUE[77] = { npc = 77, name = "New", faction = "Alliance", mapID = 1453, x = 0.1, y = 0.1, confirmed = true, seen = 1 }
+check(T.Trainers()[4].npc == 77, "stored-only trainer appended")
+player.map = 1414
+db.trainers.ROGUE[3] = { npc = 3, name = "A3", faction = "Alliance", mapID = 1457, x = 0.5, y = 0.5, confirmed = true, seen = 9 }
+local t2, yd2, w2 = T.Nearest()
+check(t2 and t2.npc == 3 and yd2 == nil and w2 == "other", "other continent: last confirmed")
+db.trainers.ROGUE = {}
+local t3 = T.Nearest()
+check(t3 and t3.npc == 1, "other continent: first seed entry")
+player.map, player.x = 1429, nil
+check(select(3, T.Nearest()) == "unknown" and T.Nearest() == nil, "position unknown handled")
+player.x = 0.5
+local saveWorld = C_Map.GetWorldPosFromMapPos
+C_Map.GetWorldPosFromMapPos = nil
+local t4, yd4, w4 = T.Nearest()
+check(w4 == "map" and t4 and t4.npc == 2 and yd4 == nil, "same map fallback")
+player.map = 1414
+check(select(3, T.Nearest()) == "other", "no world positions, no trainer on this map: other")
+C_Map.GetWorldPosFromMapPos = saveWorld
+player.map = 1429
+db.trainers.ROGUE = {}
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")
