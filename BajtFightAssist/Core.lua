@@ -26,6 +26,7 @@ BFA.DEFAULTS = {
     enabled = true,
     anchor = "both", -- target | nameplate | both | screen
     floatingText = true,
+    oldRankFloat = true, -- floating text when an older spell rank is cast, once per fight
     scale = 1,
     npcs = false,        -- false: ignore NPC targets for the range badge
     sameSide = false,    -- false: ignore players of your own faction or race

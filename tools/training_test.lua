@@ -236,5 +236,63 @@ setFamilies()
 level, known = 26, { [SS[1]] = true, [SS[2]] = true, [SS[3]] = true }
 T.Recompute()
 
+---------------------------------------------------------------------------
+-- Task 4: old rank floating text
+---------------------------------------------------------------------------
+local now = 1000
+GetTime = function() now = now + 1 return now end
+local SECRET = {}
+function issecretvalue(v) return v == SECRET end
+local function floats(text)
+    local n = 0
+    for _, line in ipairs(db.logLines or {}) do
+        if line:find("FLOAT " .. text, 1, true) then n = n + 1 end
+    end
+    return n
+end
+local function logged(text)
+    local n = 0
+    for _, line in ipairs(db.logLines or {}) do if line:find(text, 1, true) then n = n + 1 end end
+    return n
+end
+setFamilies()
+db.training.ROGUE.families["Eviscerate"] = { { rank = 1, spell = 2098, level = 1 }, { rank = 2, spell = 6760, level = 8 },
+    { rank = 3, spell = 6761, level = 16 } }
+db.training.ROGUE.families["Gouge"] = { { rank = 1, spell = 1776, level = 6 }, { rank = 2, spell = 1777, level = 18 } }
+level = 30
+known = { [SS[1]] = true, [SS[2]] = true, [SS[3]] = true, [SS[4]] = true, [SS[5]] = true, [2098] = true, [6760] = true,
+    [6761] = true, [1776] = true, [1777] = true }
+T.Recompute()
+check(db.oldRankFloat == true, "old rank alert on by default")
+check(T.OnCast and T.OnCast(SS[4]) == "OLD RANK: Sinister Strike 4 (you know 5)", "alert text")
+check(floats("OLD RANK: Sinister Strike 4") == 1, "alert shown as floating text")
+check(T.OnCast(6760) == nil and logged("old rank cast Eviscerate 2/3") == 1, "second alert in the same fight suppressed, logged")
+T.OnCombatEnd()
+check(T.OnCast(SS[4]) ~= nil, "alert again after the fight")
+T.OnCombatStart()
+check(T.OnCast(SS[4]) ~= nil, "a new fight starts a new period")
+T.OnCombatEnd()
+check(T.OnCast(SS[5]) == nil, "highest rank never alerts")
+check(T.OnCast(999999) == nil, "unknown spell never alerts")
+T.SetIgnored("Sinister Strike", true); T.OnCombatEnd()
+check(T.OnCast(SS[4]) == nil, "ignored family silent")
+T.SetIgnored("Sinister Strike", false)
+check(T.OnCast(SECRET) == nil and T.OnCast(SECRET) == nil and logged("cast spell id unreadable") == 1,
+    "secret id silent, logged once per fight")
+db.oldRankFloat = false; T.OnCombatEnd()
+local beforeGouge = floats("OLD RANK: Gouge")
+check(T.OnCast(1776) == nil and floats("OLD RANK: Gouge") == beforeGouge, "setting off: nothing shown")
+db.floatingText = false; db.oldRankFloat = true; T.OnCombatEnd()
+check(T.OnCast(1776) == "OLD RANK: Gouge 1 (you know 2)" and floats("OLD RANK: Gouge 1") == 1,
+    "independent of the range floating text setting")
+db.floatingText = true
+inCombat = true; T.dirty = true; T.Recompute(); inCombat = false
+T.OnCombatEnd()
+check(T.dirty == false, "combat end runs the postponed recompute")
+local okOR = pcall(SlashCmdList["BAJTFIGHTASSIST"], "oldrank off")
+check(okOR and db.oldRankFloat == false, "/bfa oldrank off")
+SlashCmdList["BAJTFIGHTASSIST"]("oldrank on")
+check(db.oldRankFloat == true, "/bfa oldrank on")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")

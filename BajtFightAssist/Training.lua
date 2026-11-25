@@ -316,3 +316,40 @@ function T.Recompute()
         #result.stale, result.cost))
     return result
 end
+
+---------------------------------------------------------------------------
+-- Old rank alert: at most one floating text per fight, whatever the spell
+---------------------------------------------------------------------------
+local unreadableLogged = false
+
+function T.OnCast(spellID)
+    if (issecretvalue and issecretvalue(spellID)) or type(spellID) ~= "number" then
+        if not unreadableLogged then
+            unreadableLogged = true
+            Log("cast spell id unreadable (" .. type(spellID) .. ")")
+        end
+        return nil
+    end
+    local b = T.byspell and T.byspell[spellID]
+    local top = b and T.knownRank and T.knownRank[b.family]
+    if not b or not top or b.rank >= top or T.IsIgnored(b.family) then return nil end
+    local show = not T.alerted and BFA.db.oldRankFloat
+    Log(string.format("old rank cast %s %d/%d combat=%s shown=%s", b.family, b.rank, top,
+        tostring(UnitAffectingCombat("player") and true or false), tostring(show and true or false)))
+    if not show then return nil end
+    T.alerted = true
+    local text = string.format("OLD RANK: %s %d (you know %d)", b.family, b.rank, top)
+    if BFA.UI and BFA.UI.FloatText then BFA.UI.FloatText(text, BFA.COLORS.warn) end
+    return text
+end
+
+function T.OnCombatStart()
+    T.alerted = false
+    unreadableLogged = false
+end
+
+function T.OnCombatEnd()
+    T.alerted = false
+    unreadableLogged = false
+    if T.dirty then T.Recompute() end
+end

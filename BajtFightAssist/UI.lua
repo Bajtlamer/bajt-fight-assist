@@ -287,19 +287,22 @@ float:SetScript("OnUpdate", function(self, dt)
 end)
 
 local lastFloat = 0
-function UI.Float(state, label, tone)
-    if not BFA.db.floatingText then return end
+-- Floating text without the range setting check (the old rank alert has its own setting).
+function UI.FloatText(text, c)
     local now = GetTime()
     if now - lastFloat < 0.6 then return end
     lastFloat = now
-    local c = COLORS[tone or state]
-    label = label or BFA.LABELS[state]
-    BFA:Log("UI", "FLOAT " .. label)
-    float.text:SetText(label)
+    BFA:Log("UI", "FLOAT " .. text)
+    float.text:SetText(text)
     float.text:SetTextColor(c[1], c[2], c[3])
     floatElapsed = 0
     float:SetAlpha(1)
     float:Show()
+end
+
+function UI.Float(state, label, tone)
+    if not BFA.db.floatingText then return end
+    UI.FloatText(label or BFA.LABELS[state], COLORS[tone or state])
 end
 
 BFA:OnLogin(UI.SetupScreenBadge)
