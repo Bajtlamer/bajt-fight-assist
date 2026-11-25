@@ -186,6 +186,7 @@ local function Build()
         C.ResetLayout()
         for _, r in ipairs(refreshers) do r() end
     end)
+    Button(f, "Training", x + 210, y, 100, function() BFA.TrainingUI.Toggle() end)
     y = y - 40
 
     f:SetSize(400, -y + 10)

@@ -102,6 +102,8 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA:Say("Test sequence running.")
     elseif cmd == "debug" then
         Debug()
+    elseif cmd == "train" or cmd == "training" then
+        BFA.TrainingUI.Toggle()
     elseif cmd == "oldrank" and (arg == "on" or arg == "off") then
         db.oldRankFloat = (arg == "on")
         BFA:Say("Floating text on old spell rank " .. arg)
@@ -114,6 +116,6 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA.UI.PlaceScreenBadge()
         BFA:Say("Settings reset.")
     else
-        BFA:Say("/bfa (settings window) | on|off | anchor target|nameplate|both|screen | text on|off | oldrank on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | scan | scale N | unlock | lock | test | debug | probe | reset")
+        BFA:Say("/bfa (settings window) | train | on|off | anchor target|nameplate|both|screen | text on|off | oldrank on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | scan | scale N | unlock | lock | test | debug | probe | reset")
     end
 end

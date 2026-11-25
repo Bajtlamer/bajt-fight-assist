@@ -6,6 +6,19 @@ BFA.Minimap = M
 
 local ICON = "Interface\\Icons\\Ability_Marksmanship"
 local button
+local countText
+
+-- Number of ranks to train plus old ranks on the bars (Training). nil or 0 hides it.
+function M.SetCount(n)
+    M.count = n
+    if not countText then return end
+    if n and n > 0 then
+        countText:SetText(tostring(n))
+        countText:Show()
+    else
+        countText:Hide()
+    end
+end
 
 local function Position()
     local angle = math.rad(BFA.db.minimap.angle or 225)
@@ -45,8 +58,14 @@ local function Create()
     border:SetPoint("TOPLEFT")
     border:SetTexture("Interface\\Minimap\\MiniMap-TrackingBorder")
     button:SetHighlightTexture("Interface\\Minimap\\UI-Minimap-ZoomButton-Highlight")
+    countText = button:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
+    countText:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", -2, 4)
+    countText:SetTextColor(1, 0.82, 0)
+    M.SetCount(M.count)
     button:SetScript("OnClick", function(_, which)
-        if which == "RightButton" then
+        if which == "LeftButton" and IsShiftKeyDown and IsShiftKeyDown() then
+            BFA.TrainingUI.Toggle()
+        elseif which == "RightButton" then
             BFA.db.enabled = not BFA.db.enabled
             BFA:Say("Addon " .. (BFA.db.enabled and "on" or "off"))
         else
@@ -62,6 +81,12 @@ local function Create()
         GameTooltip:AddLine("Left click: settings", 1, 1, 1)
         GameTooltip:AddLine("Right click: " .. (BFA.db.enabled and "switch off" or "switch on"), 1, 1, 1)
         GameTooltip:AddLine("Drag: move the button", 1, 1, 1)
+        local r = BFA.Training and BFA.Training.result
+        if r then
+            GameTooltip:AddLine(string.format("Ranks to train: %d", #r.trainable), 1, 0.82, 0)
+            GameTooltip:AddLine(string.format("Old ranks on your action bars: %d", #r.stale), 1, 0.82, 0)
+        end
+        GameTooltip:AddLine("Shift click: Training", 1, 1, 1)
         GameTooltip:Show()
     end)
     button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)

@@ -1,0 +1,303 @@
+-- Bajt's Fight Assist: training window, chat reminder, minimap number and the events that drive the training logic.
+-- Logic lives in Training.lua; nothing here updates during combat except the old rank alert (Training.OnCast).
+local ADDON, BFA = ...
+local U = {}
+BFA.TrainingUI = U
+local T = BFA.Training
+
+local NAME = "BajtFightAssistTraining"
+local WIDTH = 440
+local LINE = 16
+local MAX_LINES = 40
+local MAX_BOXES = 12
+
+---------------------------------------------------------------------------
+-- Text helpers
+---------------------------------------------------------------------------
+function U.Money(copper)
+    copper = copper or 0
+    if GetCoinText then return GetCoinText(copper, " ") end
+    local g, s, c = math.floor(copper / 10000), math.floor(copper / 100) % 100, copper % 100
+    local parts = {}
+    if g > 0 then parts[#parts + 1] = g .. "g" end
+    if s > 0 then parts[#parts + 1] = s .. "s" end
+    if c > 0 or #parts == 0 then parts[#parts + 1] = c .. "c" end
+    return table.concat(parts, " ")
+end
+
+local function Plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
+
+local function Zone(mapID)
+    local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
+    return info and info.name or ("map " .. tostring(mapID))
+end
+U.Zone = Zone
+
+local function TrainerLabel(e)
+    return e.name .. ", " .. Zone(e.mapID) .. (e.confirmed and "" or " (not confirmed yet)")
+end
+U.TrainerLabel = TrainerLabel
+
+local function ClassName()
+    return (UnitClass("player"))
+end
+
+---------------------------------------------------------------------------
+-- Recompute and publish
+---------------------------------------------------------------------------
+local frame
+
+local function Publish()
+    local r = T.result
+    if BFA.Minimap and BFA.Minimap.SetCount then
+        BFA.Minimap.SetCount(r and (#r.trainable + #r.stale) or nil)
+    end
+    if frame and frame:IsShown() then U.Refresh() end
+end
+
+function U.Update()
+    T.Recompute()
+    if not T.dirty then Publish() end
+end
+
+---------------------------------------------------------------------------
+-- Chat reminder: once per login, once per level gained, only when there is something to do
+---------------------------------------------------------------------------
+local remindedLogin, remindedLevel = false, nil
+
+function U.ResetReminders() remindedLogin, remindedLevel = false, nil end
+
+function U.Remind(reason)
+    local r = T.result
+    if not r then return nil end
+    if reason == "login" then
+        if remindedLogin then return nil end
+        remindedLogin = true
+    elseif remindedLevel == r.level then
+        return nil
+    end
+    remindedLevel = r.level
+    local parts = {}
+    if #r.trainable > 0 then
+        parts[#parts + 1] = Plural(#r.trainable, "new rank", "new ranks") .. " to train (" .. U.Money(r.cost) .. ")"
+    end
+    if #r.stale > 0 then
+        parts[#parts + 1] = Plural(#r.stale, "old rank", "old ranks") .. " on your action bars"
+    end
+    if #parts == 0 then return nil end
+    local line = table.concat(parts, ", ") .. ". /bfa train"
+    BFA:Say(line)
+    return line
+end
+
+---------------------------------------------------------------------------
+-- Window
+---------------------------------------------------------------------------
+local lines, boxes = {}, {}
+
+local function Build()
+    local f = CreateFrame("Frame", NAME, UIParent, "BasicFrameTemplateWithInset")
+    f:SetFrameStrata("DIALOG")
+    f:SetMovable(true)
+    f:EnableMouse(true)
+    f:RegisterForDrag("LeftButton")
+    f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+    f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+    f:SetPoint("CENTER")
+    f:SetSize(WIDTH, 200)
+    local title = f:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    title:SetPoint("TOP", 0, -6)
+    f.title = title
+    for i = 1, MAX_LINES do
+        local fs = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        fs:SetJustifyH("LEFT")
+        fs:SetWidth(WIDTH - 40)
+        fs:Hide()
+        lines[i] = fs
+    end
+    for i = 1, MAX_BOXES do
+        local cb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+        cb:SetSize(20, 20)
+        cb:Hide()
+        boxes[i] = cb
+    end
+    local find = CreateFrame("Button", nil, f, "UIPanelButtonTemplate")
+    find:SetSize(120, 22)
+    find:SetText("Find trainer")
+    find:SetScript("OnClick", function()
+        if BFA.TrainerMap then BFA.TrainerMap.Go() else BFA:Say("Trainer map is not available.") end
+    end)
+    f.find = find
+    f:SetScript("OnShow", function() U.Refresh() end)
+    if UISpecialFrames then table.insert(UISpecialFrames, NAME) end
+    f:Hide()
+    return f
+end
+
+-- Fill the window. Each entry: text, optional colour { r, g, b }, optional checkbox { checked, onClick }.
+local function Render(entries)
+    local y = -32
+    local box = 0
+    for i, fs in ipairs(lines) do
+        local e = entries[i]
+        if e then
+            local indent = e.box and 34 or (e.indent and 24 or 14)
+            fs:ClearAllPoints()
+            fs:SetPoint("TOPLEFT", frame, "TOPLEFT", indent, y)
+            fs:SetText(e.text)
+            local c = e.color or { 1, 1, 1 }
+            fs:SetTextColor(c[1], c[2], c[3])
+            fs:Show()
+            if e.box and box < MAX_BOXES then
+                box = box + 1
+                local cb = boxes[box]
+                cb:ClearAllPoints()
+                cb:SetPoint("TOPLEFT", frame, "TOPLEFT", 12, y + 4)
+                cb:SetChecked(e.box.checked)
+                cb:SetScript("OnClick", e.box.onClick)
+                cb:Show()
+            end
+            y = y - LINE - (e.gap or 0)
+        else
+            fs:Hide()
+        end
+    end
+    for i = box + 1, MAX_BOXES do boxes[i]:Hide() end
+    frame.find:ClearAllPoints()
+    frame.find:SetPoint("BOTTOMLEFT", frame, "BOTTOMLEFT", 14, 12)
+    frame:SetSize(WIDTH, -y + 52)
+end
+
+local GOLD, GREY, WARN = { 1, 0.82, 0 }, { 0.6, 0.6, 0.6 }, BFA.COLORS.warn
+
+local function NearestLines(entries)
+    local t, yd, where = T.Nearest()
+    if where == "here" then
+        entries[#entries + 1] = { text = string.format("Nearest: %s, %d yd", TrainerLabel(t), math.floor(yd + 0.5)), color = GOLD }
+    elseif where == "map" then
+        entries[#entries + 1] = { text = "Nearest on this map: " .. TrainerLabel(t), color = GOLD }
+    elseif where == "other" then
+        entries[#entries + 1] = { text = "On another continent: " .. TrainerLabel(t), color = GOLD }
+    else
+        local list = T.Trainers()
+        if #list == 0 then
+            entries[#entries + 1] = { text = "No known trainer for your class and faction.", color = GREY }
+            return
+        end
+        entries[#entries + 1] = { text = "Your position is unknown here. Trainers:", color = GOLD }
+        for _, e in ipairs(list) do
+            if #entries >= MAX_LINES then break end
+            entries[#entries + 1] = { text = TrainerLabel(e), indent = true }
+        end
+    end
+end
+
+function U.Refresh()
+    if not frame then return end
+    local class = ClassName()
+    local r = T.result
+    local entries = {}
+    local captured = T.Def() and BFA.db.training[T.Def().class]
+    frame.title:SetText(string.format("Training (%s, level %s)", tostring(class), tostring(UnitLevel("player"))))
+    if not T.Def() then
+        entries[#entries + 1] = { text = "Your class module has no training data yet.", color = GREY }
+    elseif not r then
+        entries[#entries + 1] = { text = "Visit any " .. tostring(class) .. " trainer once to read the spell list.", color = GOLD, gap = 6 }
+    else
+        if captured and captured.captured then
+            entries[#entries + 1] = { text = "Spell list read " .. date("%d %b %Y", captured.captured), color = GREY, gap = 4 }
+        end
+        entries[#entries + 1] = { text = string.format("To train (%d)   total %s   you have %s", #r.trainable, U.Money(r.cost),
+            U.Money(GetMoney and GetMoney() or 0)), color = GOLD }
+        for _, e in ipairs(r.trainable) do
+            entries[#entries + 1] = { text = string.format("%s   Rank %d   level %d   %s", e.family, e.rank, e.level,
+                U.Money(e.cost)), indent = true }
+        end
+        entries[#entries + 1] = { text = string.format("Old rank on action bars (%d)", #r.stale), color = GOLD }
+        for _, e in ipairs(r.stale) do
+            local family = e.family
+            entries[#entries + 1] = { text = string.format("%s   bar has Rank %d, you know Rank %d   (tick: keep low rank)",
+                family, e.barRank, e.knownRank), color = WARN, box = { checked = false, onClick = function(self)
+                    T.SetIgnored(family, self:GetChecked() and true or false)
+                    U.Update()
+                end } }
+        end
+        local kept = {}
+        for family in pairs(T.knownRank or {}) do if T.IsIgnored(family) then kept[#kept + 1] = family end end
+        table.sort(kept)
+        for _, family in ipairs(kept) do
+            entries[#entries + 1] = { text = family .. "   low rank kept on purpose", color = GREY, box = { checked = true,
+                onClick = function(self)
+                    T.SetIgnored(family, self:GetChecked() and true or false)
+                    U.Update()
+                end } }
+        end
+        entries[#entries + 1] = { text = "Next ranks", color = GOLD }
+        for _, e in ipairs(r.nextRanks) do
+            entries[#entries + 1] = { text = string.format("%s   Rank %d   level %d", e.family, e.rank, e.level), indent = true }
+        end
+    end
+    if T.Def() then
+        entries[#entries].gap = 6
+        NearestLines(entries)
+    end
+    while #entries > MAX_LINES do table.remove(entries) end
+    Render(entries)
+end
+
+function U.Toggle()
+    if not frame then frame = Build() end
+    if frame:IsShown() == true then frame:Hide() else frame:Show() U.Refresh() end
+end
+
+---------------------------------------------------------------------------
+-- Events
+---------------------------------------------------------------------------
+local function After(seconds, fn)
+    if C_Timer and C_Timer.After then C_Timer.After(seconds, fn) else fn() end
+end
+
+function U.OnEvent(event, arg1, arg2, arg3)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if arg1 == "player" then T.OnCast(arg3) end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        T.OnCombatStart()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        local wasDirty = T.dirty
+        T.OnCombatEnd()
+        if wasDirty then Publish() end
+    elseif event == "TRAINER_SHOW" then
+        local def = T.Def()
+        if def and T.Capture(def.class) then
+            U.Update()
+            if BFA.TrainerMap then BFA.TrainerMap.Refresh() end
+        end
+    elseif event == "PLAYER_LEVEL_UP" then
+        U.Update()
+        U.Remind("level")
+    else
+        U.Update()
+    end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "TRAINER_SHOW",
+    "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS" }) do
+    ev:RegisterEvent(e)
+end
+ev:SetScript("OnEvent", function(_, event, ...)
+    if not BFA.db or not T.Def() then return end
+    local ok, err = pcall(U.OnEvent, event, ...)
+    if not ok then BFA:Log("Train", event .. " error: " .. tostring(err)) end
+end)
+
+BFA:OnLogin(function()
+    After(3, function()
+        if not T.Def() then return end
+        local ok, err = pcall(function()
+            U.Update()
+            U.Remind("login")
+        end)
+        if not ok then BFA:Log("Train", "login error: " .. tostring(err)) end
+    end)
+end)

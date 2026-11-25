@@ -263,7 +263,10 @@ function T.Recompute()
     end
     local class = select(2, UnitClass("player"))
     local families = T.Families(class)
-    if not families then return nil end
+    if not families then
+        T.result = nil
+        return nil
+    end
     local ok, err = pcall(FillFromSpellbook, families)
     if not ok then Log("spellbook fill failed: " .. tostring(err)) end
     local level = UnitLevel("player")

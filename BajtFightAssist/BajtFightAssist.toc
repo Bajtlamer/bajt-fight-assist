@@ -17,3 +17,4 @@ Config.lua
 Minimap.lua
 Settings.lua
 Training.lua
+TrainingUI.lua

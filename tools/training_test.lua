@@ -354,5 +354,69 @@ C_Map.GetWorldPosFromMapPos = saveWorld
 player.map = 1429
 db.trainers.ROGUE = {}
 
+---------------------------------------------------------------------------
+-- Task 6: window, reminders, minimap number, events
+---------------------------------------------------------------------------
+local U = BFA.TrainingUI
+check(type(U) == "table", "BFA.TrainingUI exists")
+U = U or {}
+local function setReminderFixture()
+    db.training.ROGUE = { captured = os.time(), families = {
+        ["Gouge"] = { { rank = 1, spell = 1776, level = 6, cost = 10 }, { rank = 2, spell = 1777, level = 20, cost = 60 } },
+        ["Kick"] = { { rank = 1, spell = 1766, level = 12, cost = 10 }, { rank = 2, spell = 1767, level = 20, cost = 80 } },
+        ["Eviscerate"] = { { rank = 1, spell = 2098, level = 1, cost = 0 }, { rank = 2, spell = 6760, level = 8, cost = 10 } },
+    } }
+    known = { [1776] = true, [1766] = true, [2098] = true, [6760] = true }
+    bars = { [1] = { "spell", 2098 } }
+    level = 26
+end
+setReminderFixture()
+local okUp = pcall(function() U.Update() end)
+check(okUp and BFA.Minimap.count == 3, "minimap count is ranks to train plus old ranks")
+check(U.Remind and U.Remind("login") == "2 new ranks to train (1s 40c), 1 old rank on your action bars. /bfa train",
+    "login line")
+check(said[#said]:find("2 new ranks to train", 1, true) ~= nil, "login line said in chat")
+check(U.Remind("login") == nil, "only once per login")
+level = 27; U.Update()
+check(U.Remind("level") ~= nil and U.Remind("level") == nil, "once per level")
+known[1777], known[1767] = true, true; bars = {}
+level = 28; U.Update()
+check(U.Remind("level") == nil and BFA.Minimap.count == 0, "no line and no number when counts are zero")
+bars = { [1] = { "spell", 1776 } }; level = 29; U.Update()
+check(U.Remind("level") == "1 old rank on your action bars. /bfa train", "zero parts left out")
+bars = {}
+db.training.ROGUE = nil
+U.ResetReminders()
+U.Update()
+check(U.Remind("login") == nil and BFA.Minimap.count == nil and T.result == nil, "nothing before the first capture")
+local okW, errW = pcall(function() U.Toggle() U.Refresh() U.Toggle() end)
+check(okW, "window builds and toggles before the first capture" .. (okW and "" or (": " .. tostring(errW))))
+setReminderFixture(); U.Update()
+local okW2, errW2 = pcall(function() U.Toggle() U.Refresh() U.Toggle() end)
+check(okW2, "window builds and toggles with lists" .. (okW2 and "" or (": " .. tostring(errW2))))
+local okT, errT = pcall(SlashCmdList["BAJTFIGHTASSIST"], "train")
+check(okT, "/bfa train" .. (okT and "" or (": " .. tostring(errT))))
+SlashCmdList["BAJTFIGHTASSIST"]("train")
+
+-- Events
+T.OnCombatEnd()
+U.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "target", "guid", 2098)
+check(T.alerted ~= true, "cast by another unit ignored")
+known[1777] = true; U.Update()
+U.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "guid", 1776)
+check(T.alerted == true, "player cast reaches the old rank alert")
+U.OnEvent("PLAYER_REGEN_ENABLED")
+check(T.alerted == false, "combat end clears the alert")
+U.OnEvent("PLAYER_REGEN_DISABLED")
+resetTrainer()
+db.training.ROGUE = nil
+U.OnEvent("TRAINER_SHOW")
+check(db.training.ROGUE and db.training.ROGUE.families["Sinister Strike"] ~= nil, "trainer show captures the rank table")
+setReminderFixture()
+inCombat = true; U.OnEvent("PLAYER_LEVEL_UP"); inCombat = false
+check(T.dirty == true, "level up in combat postpones the recompute")
+U.OnEvent("PLAYER_REGEN_ENABLED")
+check(T.dirty == false and BFA.Minimap.count == 3, "combat end recomputes and updates the minimap number")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")
