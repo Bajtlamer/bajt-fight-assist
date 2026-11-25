@@ -1,6 +1,6 @@
 # Training reminder and trainer finder: design
 
-Status: approved 2026-11-25. Pilot class: Rogue. Hunter follows after the pilot works in game.
+Status: approved 2026-11-25, implemented (Core 0.5.0, Rogue 0.4.0), awaiting in-game check. Pilot class: Rogue. Hunter follows after the pilot works in game.
 
 ## Intent
 

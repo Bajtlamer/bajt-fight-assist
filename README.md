@@ -6,6 +6,8 @@ Core addon plus small class modules that show fight-relevant state next to your 
 - `BajtFightAssist_Hunter`: Hunter module (ranged attack range, ammo, Hunter's Mark, aspect, pet).
 - `BajtFightAssist_Rogue`: Rogue module (THROW IN RANGE, poison timers, Backstab readiness, combo points).
 
+Training (Core, for class modules with a `training` table, Rogue so far): `/bfa train` window, chat reminder and minimap number for spell ranks to train and old ranks on the action bars, old rank floating text once per fight (`/bfa oldrank on|off`), nearest trainer waypoint and world map icons. `/bfa probe` lists which client functions are available. Design: `docs/plan-trainer-ranks.md`.
+
 Rules: show only what is known to be true and current (unknown is hidden), and write all diagnostic data to the log in SavedVariables.
 
 Tools (`tools/`): `check.py` (TOC rules, Lua compilation, offline range tests), `package.py` (zip per addon), `install.py --addons-dir DIR [--apply]`, `generate_icons.py [--check]` (addon list icons), `curseforge_upload.py plan|upload` (CurseForge files of the three projects; token from `../curseforge/.env`).
