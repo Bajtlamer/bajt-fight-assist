@@ -19,4 +19,3 @@ Settings.lua
 Training.lua
 TrainingUI.lua
 TrainerMap.lua
-TrainerMap.xml

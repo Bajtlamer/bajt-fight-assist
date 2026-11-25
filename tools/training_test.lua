@@ -542,7 +542,7 @@ C_Map.CanSetUserWaypointOnMap = function() return true end
 UiMapPoint = { CreateFromCoordinates = function(mapID, x, y) return { uiMapID = mapID, x = x, y = y } end }
 C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) tracked = on end }
 MapCanvasDataProviderMixin = {}
-MapCanvasPinMixin = { MarkerFromBlizzard = function() end }
+MapCanvasPinMixin = {}
 function CreateFromMixins(...)
     local out = {}
     for _, m in ipairs({ ... }) do for k, v in pairs(m) do out[k] = v end end
@@ -550,8 +550,16 @@ function CreateFromMixins(...)
 end
 local provider
 WorldMapFrame = { AddDataProvider = function(_, p) provider = p end }
+-- WoW Forever: the base pin template does not exist when the addon loads
+local templates = {}
+C_XMLUtil = { GetTemplateInfo = function(name) return templates[name] end }
 P.Setup()
-check(BajtFightAssistTrainerPinMixin.MarkerFromBlizzard ~= nil, "pin mixin gets the map pin methods at setup")
+check(provider == nil and P.providerAdded == false and logged("MapCanvasPinTemplate not available") >= 1,
+    "no pin template: no data provider, logged")
+check(P.Go():find("^Waypoint set") ~= nil, "no pin template: waypoint still works")
+templates.MapCanvasPinTemplate = { type = "Frame" }
+P.Setup()
+check(provider ~= nil and P.providerAdded == true, "pin template appears later: data provider added on retry")
 check(P.Go() == "Waypoint set: A1, Stormwind City (not confirmed yet)" and wp and wp.uiMapID == 1453 and tracked == true,
     "waypoint set on the nearest trainer")
 C_Map.CanSetUserWaypointOnMap = function() return false end
@@ -560,38 +568,43 @@ C_Map.CanSetUserWaypointOnMap = function() return true end
 C_Map.SetUserWaypoint = nil
 check(P.Go() == "Marked on the world map: A1, Stormwind City (not confirmed yet)", "fallback to map pins")
 local savedProvider = provider
-provider = nil
 WorldMapFrame = nil
-local P2 = BFA.TrainerMap
-P2.providerAdded = false
+P.providerAdded = false
 check(P.Go() == "A1, Stormwind City (not confirmed yet)", "name and zone only")
 player.x = nil
 check(P.Go() == "Your position is unknown here. See /bfa train for the list.", "position unknown")
 player.x = 0.5
 
--- Data provider: pins only for trainers on the shown map
-local pins, removed = {}, 0
+-- Data provider: base template pins, only for trainers on the shown map, only our own pins removed
+local acquired, removedPins, removedAll = {}, {}, 0
+local function FakePin()
+    local pin = { scripts = {} }
+    pin.SetPosition = function(self, x, y) self.x, self.y = x, y end
+    pin.CreateTexture = function() return stub() end
+    pin.SetSize = function() end
+    pin.SetScript = function(self, name, fn) self.scripts[name] = fn end
+    return pin
+end
 local fakeMap = {
     GetMapID = function() return 1453 end,
-    RemoveAllPinsByTemplate = function() removed = removed + 1 end,
-    AcquirePin = function(_, template, data) pins[#pins + 1] = { template = template, data = data } end,
+    RemoveAllPinsByTemplate = function() removedAll = removedAll + 1 end,
+    RemovePin = function(_, pin) removedPins[#removedPins + 1] = pin end,
+    AcquirePin = function(_, template)
+        local pin = FakePin()
+        acquired[#acquired + 1] = { template = template, pin = pin }
+        return pin
+    end,
 }
-check(savedProvider ~= nil, "data provider added to the world map")
-if savedProvider then
-    savedProvider.GetMap = function() return fakeMap end
-    savedProvider:RefreshAllData()
-    check(removed == 1 and #pins == 1 and pins[1].data.npc == 1 and pins[1].template == "BajtFightAssistTrainerPinTemplate",
-        "pins only for the shown map")
-end
-local okPin = pcall(function()
-    local pin = CreateFromMixins(BajtFightAssistTrainerPinMixin)
-    pin.SetPosition = function() end
-    pin.Icon = stub()
-    pin.SetScript = function() end
-    pin:OnLoad()
-    pin:OnAcquired(A1)
-end)
-check(okPin, "pin mixin loads and acquires")
+savedProvider.GetMap = function() return fakeMap end
+savedProvider:RefreshAllData()
+check(#acquired == 1 and acquired[1].template == "MapCanvasPinTemplate" and acquired[1].pin.trainer.npc == 1
+    and acquired[1].pin.x == 0.5, "one pin on the shown map, positioned")
+check(acquired[1].pin.scripts.OnEnter ~= nil, "pin has a tooltip")
+savedProvider:RefreshAllData()
+check(#removedPins == 1 and removedPins[1] == acquired[1].pin and removedAll == 0, "only our own pins removed")
+local tocText = io.open(root .. "/BajtFightAssist/BajtFightAssist.toc"):read("*a")
+check(not tocText:find("TrainerMap.xml", 1, true), "no XML pin template in the TOC")
+
 
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")
