@@ -91,14 +91,35 @@ function SetTrainerServiceTypeFilter(t, v)
     filters[t] = v
     if onFilter then onFilter() end
 end
-function GetNumTrainerServices() return #services end
+-- Rows under a collapsed header are not visible, like the real trainer window.
+local function Visible()
+    local out, hidden = {}, false
+    for _, s in ipairs(services) do
+        if s.type == "header" then
+            hidden = s.expanded == false
+            out[#out + 1] = s
+        elseif not hidden then
+            out[#out + 1] = s
+        end
+    end
+    return out
+end
+function GetNumTrainerServices() return #Visible() end
 function GetTrainerServiceInfo(i)
     if i == failRow then error("trainer read failed") end
-    local s = services[i]
-    return s.name, s.rank, s.type, true
+    local s = Visible()[i]
+    return s.name, s.rank, s.type, s.expanded ~= false
 end
-function GetTrainerServiceLevelReq(i) return services[i].level end
-function GetTrainerServiceCost(i) return services[i].cost end
+function GetTrainerServiceLevelReq(i) return Visible()[i].level end
+function GetTrainerServiceCost(i) return Visible()[i].cost end
+function ExpandTrainerSkillLine(i)
+    if i == 0 then for _, s in ipairs(services) do if s.type == "header" then s.expanded = true end end
+    else Visible()[i].expanded = true end
+end
+function CollapseTrainerSkillLine(i)
+    if i == 0 then for _, s in ipairs(services) do if s.type == "header" then s.expanded = false end end
+    else Visible()[i].expanded = false end
+end
 function IsTradeskillTrainer() return tradeskill end
 function UnitGUID() return "Creature-0-1-2-3-918-0000" end
 function UnitName(unit) if unit == "npc" then return "Osborne" end return "Bajt" end
@@ -112,7 +133,7 @@ function CreateFrame(kind, ...)
         return setmetatable({
             SetOwner = function() end, ClearLines = function() end,
             SetTrainerService = function(_, i) tipIndex = i end,
-            GetSpell = function() local s = services[tipIndex] return s.name, s.spell end,
+            GetSpell = function() local s = Visible()[tipIndex] return s.name, s.spell end,
         }, mt)
     end
     return baseCreateFrame(kind, ...)
@@ -143,6 +164,45 @@ resetTrainer()
 services[2].spell = "x"
 T.Capture("ROGUE")
 check(db.training.ROGUE.families["Sinister Strike"][2].spell == nil, "non-number spell id stored as nil")
+
+-- Review fixes: a weapon master opens the same window but has no ranked spells
+resetTrainer()
+local beforeWM = db.training.ROGUE
+db.trainers.ROGUE = {}
+services = { { name = "Weapons", type = "header" }, { name = "Swords", rank = "", type = "available", level = 1, cost = 1000 },
+    { name = "Daggers", rank = "", type = "used", level = 1, cost = 1000 } }
+check(T.Capture("ROGUE") == false and db.training.ROGUE == beforeWM and next(db.trainers.ROGUE) == nil,
+    "weapon master: rank table and trainer list untouched")
+
+-- Collapsed header: expanded for the read, collapsed again afterwards
+resetTrainer()
+services = {
+    { name = "Combat", type = "header", expanded = true },
+    { name = "Sinister Strike", rank = "Rank 2", type = "used", level = 6, cost = 100, spell = 1757 },
+    { name = "Subtlety", type = "header", expanded = false },
+    { name = "Sap", rank = "Rank 2", type = "unavailable", level = 28, cost = 900, spell = 2070 },
+}
+check(T.Capture("ROGUE") == true and db.training.ROGUE.families["Sap"] ~= nil, "rows under a collapsed header are read")
+check(services[3].expanded == false and services[1].expanded == true, "collapsed header collapsed again")
+local saveExpand = ExpandTrainerSkillLine
+ExpandTrainerSkillLine = nil
+services[3].expanded = false
+local beforeCollapsed = db.training.ROGUE
+check(T.Capture("ROGUE") == false and db.training.ROGUE == beforeCollapsed, "collapsed header without expand function: no capture")
+ExpandTrainerSkillLine = saveExpand
+
+-- Trainer position unknown: the rank table is read, the trainer is not stored
+resetTrainer()
+db.trainers.ROGUE = {}
+local savePos = C_Map.GetPlayerMapPosition
+C_Map.GetPlayerMapPosition = function() return nil end
+check(T.Capture("ROGUE") == true and db.trainers.ROGUE[918] == nil, "trainer without a position not stored")
+C_Map.GetPlayerMapPosition = savePos
+
+-- A row without a required level is skipped
+resetTrainer()
+services[3].level = nil
+check(T.Capture("ROGUE") == true and #db.training.ROGUE.families["Sinister Strike"] == 1, "row without a level skipped")
 resetTrainer(); T.Capture("ROGUE")
 
 ---------------------------------------------------------------------------
@@ -334,6 +394,9 @@ local merged = T.Trainers()
 check(merged[2].name == "A2 real" and merged[2].confirmed, "stored trainer overrides the seed entry")
 db.trainers.ROGUE[77] = { npc = 77, name = "New", faction = "Alliance", mapID = 1453, x = 0.1, y = 0.1, confirmed = true, seen = 1 }
 check(T.Trainers()[4].npc == 77, "stored-only trainer appended")
+db.trainers.ROGUE[2] = { npc = 2, name = "A2 broken", faction = "Alliance", mapID = 1429, confirmed = true, seen = 6 }
+check(T.Trainers()[2].name == "A2", "stored trainer without a position: seed entry used")
+db.trainers.ROGUE[2] = nil
 player.map = 1414
 db.trainers.ROGUE[3] = { npc = 3, name = "A3", faction = "Alliance", mapID = 1457, x = 0.5, y = 0.5, confirmed = true, seen = 9 }
 local t2, yd2, w2 = T.Nearest()
@@ -417,6 +480,37 @@ inCombat = true; U.OnEvent("PLAYER_LEVEL_UP"); inCombat = false
 check(T.dirty == true, "level up in combat postpones the recompute")
 U.OnEvent("PLAYER_REGEN_ENABLED")
 check(T.dirty == false and BFA.Minimap.count == 3, "combat end recomputes and updates the minimap number")
+
+-- Review fixes: level up in combat reminds after the fight, for the new level
+setReminderFixture(); known[1777] = nil; U.Update()
+U.ResetReminders(); U.Remind("login")
+local saidBefore = #said
+inCombat = true; U.OnEvent("PLAYER_LEVEL_UP", 27); inCombat = false
+check(#said == saidBefore, "no reminder during combat")
+U.OnEvent("PLAYER_REGEN_ENABLED")
+check(#said == saidBefore + 1 and T.result.level == 27, "reminder after the fight for the new level")
+U.OnEvent("PLAYER_REGEN_ENABLED")
+check(#said == saidBefore + 1, "reminder not repeated")
+-- UnitLevel still returns the old level while PLAYER_LEVEL_UP is handled
+level = 27
+U.OnEvent("PLAYER_LEVEL_UP", 28)
+check(T.result.level == 28 and #said == saidBefore + 2, "level up uses the event's new level")
+level = 28
+
+-- Review fixes: an alert swallowed by the floating text throttle does not count as shown
+local frozen = now
+GetTime = function() return frozen end
+T.OnCombatEnd()
+BFA.UI.FloatText("IN RANGE", BFA.COLORS.ok)
+check(T.OnCast(2098) == nil and T.alerted ~= true, "throttled alert not marked as shown")
+frozen = frozen + 1
+check(T.OnCast(2098) ~= nil and T.alerted == true, "next old rank cast shows it")
+GetTime = function() now = now + 1 return now end
+
+-- Review fixes: recompute logs only when the result changes
+local recomputeLines = logged("recompute level")
+T.Recompute(); T.Recompute()
+check(logged("recompute level") <= recomputeLines + 1, "unchanged recompute not logged again")
 
 ---------------------------------------------------------------------------
 -- Task 7: world map pins and waypoint

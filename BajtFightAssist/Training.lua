@@ -69,8 +69,9 @@ local function SpellFromTooltip(i)
     return type(id) == "number" and id or nil
 end
 
--- Every service of the open trainer, all filters on, the player's filters restored afterwards.
--- nil for a profession trainer, an empty list, a failed read or a call made while a read is running.
+-- Every service of the open trainer, all filters on and all headers expanded; the player's filters and collapsed
+-- headers are restored afterwards. nil for a profession trainer, a weapon master (no ranked spells), an empty list,
+-- a failed read or a call made while a read is running.
 function T.ReadTrainer()
     if reading then return nil end
     if IsTradeskillTrainer and IsTradeskillTrainer() then
@@ -78,22 +79,47 @@ function T.ReadTrainer()
         return nil
     end
     reading = true
-    local saved = {}
-    for _, f in ipairs(FILTERS) do saved[f] = GetTrainerServiceTypeFilter(f) end
+    local saved, collapsed, expanded = {}, {}, false
     local ok, rows = pcall(function()
+        for _, f in ipairs(FILTERS) do saved[f] = GetTrainerServiceTypeFilter(f) end
         for _, f in ipairs(FILTERS) do SetTrainerServiceTypeFilter(f, 1) end
+        local any = false
+        for i = 1, GetNumTrainerServices() do
+            local name, _, kind, isExpanded = GetTrainerServiceInfo(i)
+            if kind == "header" and not isExpanded then collapsed[name] = true any = true end
+        end
+        if any then
+            if not ExpandTrainerSkillLine then error("collapsed header and no ExpandTrainerSkillLine") end
+            ExpandTrainerSkillLine(0)
+            expanded = true
+        end
         local out = {}
         for i = 1, GetNumTrainerServices() do
             local name, rankText, kind = GetTrainerServiceInfo(i)
             if name and kind ~= "header" then
-                local cost = GetTrainerServiceCost and GetTrainerServiceCost(i) or nil
-                out[#out + 1] = { name = name, rankText = rankText, level = GetTrainerServiceLevelReq(i),
-                    cost = cost, spell = SpellFromTooltip(i) }
+                local level = GetTrainerServiceLevelReq(i)
+                if type(level) == "number" then
+                    local cost = GetTrainerServiceCost and GetTrainerServiceCost(i) or nil
+                    out[#out + 1] = { name = name, rankText = rankText, level = level, cost = cost,
+                        spell = SpellFromTooltip(i) }
+                else
+                    Log("trainer row without level skipped: " .. tostring(name) .. " " .. tostring(rankText))
+                end
             end
         end
         return out
     end)
-    for _, f in ipairs(FILTERS) do pcall(SetTrainerServiceTypeFilter, f, saved[f]) end
+    if expanded and CollapseTrainerSkillLine then
+        pcall(function()
+            for i = GetNumTrainerServices(), 1, -1 do
+                local name, _, kind = GetTrainerServiceInfo(i)
+                if kind == "header" and collapsed[name] then CollapseTrainerSkillLine(i) end
+            end
+        end)
+    end
+    for _, f in ipairs(FILTERS) do
+        if saved[f] ~= nil then pcall(SetTrainerServiceTypeFilter, f, saved[f]) end
+    end
     reading = false
     if not ok then
         Log("trainer read failed: " .. tostring(rows))
@@ -101,6 +127,13 @@ function T.ReadTrainer()
     end
     if #rows == 0 then
         Log("trainer ignored: no services")
+        return nil
+    end
+    -- A class trainer teaches ranked spells; a weapon master (same window) does not.
+    local ranked = false
+    for _, r in ipairs(rows) do if (T.ParseRank(r.rankText) or 0) >= 2 then ranked = true end end
+    if not ranked then
+        Log("trainer ignored: no ranked spells (weapon master or similar)")
         return nil
     end
     return rows
@@ -137,7 +170,7 @@ function T.Capture(class)
     local name = UnitName("npc")
     local okPos, map, x, y = pcall(PlayerPosition)
     if not okPos then map, x, y = nil, nil, nil end
-    if npc then
+    if npc and map and x and y then
         BFA.db.trainers[class] = BFA.db.trainers[class] or {}
         BFA.db.trainers[class][npc] = { npc = npc, name = name, faction = UnitFactionGroup("player"), mapID = map,
             x = x, y = y, confirmed = true, seen = time() }
@@ -256,7 +289,9 @@ local function ByLevelName(a, b)
     return a.family < b.family
 end
 
-function T.Recompute()
+-- level: the new level from PLAYER_LEVEL_UP (UnitLevel may still return the old one); default UnitLevel.
+local lastSummary
+function T.Recompute(newLevel)
     if UnitAffectingCombat("player") then
         T.dirty = true
         return nil
@@ -269,7 +304,7 @@ function T.Recompute()
     end
     local ok, err = pcall(FillFromSpellbook, families)
     if not ok then Log("spellbook fill failed: " .. tostring(err)) end
-    local level = UnitLevel("player")
+    local level = math.max(UnitLevel("player") or 1, newLevel or 0)
     local result = { class = class, level = level, trainable = {}, stale = {}, nextRanks = {}, cost = 0 }
     local byspell, knownRank, nextAll = {}, {}, {}
     for family, list in pairs(families) do
@@ -315,8 +350,12 @@ function T.Recompute()
     table.sort(result.stale, function(a, b) return a.family < b.family end)
     T.dirty = false
     T.result = result
-    Log(string.format("recompute level %d: %d to train, %d old on bars, cost %d", level, #result.trainable,
-        #result.stale, result.cost))
+    local summary = string.format("recompute level %d: %d to train, %d old on bars, cost %d", level, #result.trainable,
+        #result.stale, result.cost)
+    if summary ~= lastSummary then
+        lastSummary = summary
+        Log(summary)
+    end
     return result
 end
 
@@ -336,13 +375,15 @@ function T.OnCast(spellID)
     local b = T.byspell and T.byspell[spellID]
     local top = b and T.knownRank and T.knownRank[b.family]
     if not b or not top or b.rank >= top or T.IsIgnored(b.family) then return nil end
-    local show = not T.alerted and BFA.db.oldRankFloat
-    Log(string.format("old rank cast %s %d/%d combat=%s shown=%s", b.family, b.rank, top,
-        tostring(UnitAffectingCombat("player") and true or false), tostring(show and true or false)))
-    if not show then return nil end
-    T.alerted = true
     local text = string.format("OLD RANK: %s %d (you know %d)", b.family, b.rank, top)
-    if BFA.UI and BFA.UI.FloatText then BFA.UI.FloatText(text, BFA.COLORS.warn) end
+    local shown = false
+    if not T.alerted and BFA.db.oldRankFloat and BFA.UI and BFA.UI.FloatText then
+        shown = BFA.UI.FloatText(text, BFA.COLORS.warn) == true
+    end
+    Log(string.format("old rank cast %s %d/%d combat=%s shown=%s", b.family, b.rank, top,
+        tostring(UnitAffectingCombat("player") and true or false), tostring(shown)))
+    if not shown then return nil end
+    T.alerted = true
     return text
 end
 
@@ -351,10 +392,10 @@ function T.OnCombatStart()
     unreadableLogged = false
 end
 
-function T.OnCombatEnd()
+function T.OnCombatEnd(newLevel)
     T.alerted = false
     unreadableLogged = false
-    if T.dirty then T.Recompute() end
+    if T.dirty then T.Recompute(newLevel) end
 end
 
 ---------------------------------------------------------------------------
@@ -382,12 +423,13 @@ function T.Trainers()
         end
         out[#out + 1] = e
     end
+    local function Complete(e) return e and e.mapID and e.x and e.y and e end
     for _, e in ipairs(def.trainers or {}) do
         seen[e.npc] = true
-        Add(stored[e.npc] or e)
+        Add(Complete(stored[e.npc]) or e)
     end
     local extra = {}
-    for npc, e in pairs(stored) do if not seen[npc] then extra[#extra + 1] = e end end
+    for npc, e in pairs(stored) do if not seen[npc] and Complete(e) then extra[#extra + 1] = e end end
     table.sort(extra, function(a, b) return a.npc < b.npc end)
     for _, e in ipairs(extra) do Add(e) end
     return out

@@ -55,9 +55,20 @@ local function Publish()
     if frame and frame:IsShown() then U.Refresh() end
 end
 
+-- A level gained but not yet reminded about (the recompute may wait for the end of combat).
+local pendingLevel
+
+local function AfterRecompute()
+    Publish()
+    if pendingLevel and T.result and T.result.level >= pendingLevel then
+        pendingLevel = nil
+        U.Remind("level")
+    end
+end
+
 function U.Update()
-    T.Recompute()
-    if not T.dirty then Publish() end
+    T.Recompute(pendingLevel)
+    if not T.dirty then AfterRecompute() end
 end
 
 ---------------------------------------------------------------------------
@@ -264,8 +275,8 @@ function U.OnEvent(event, arg1, arg2, arg3)
         T.OnCombatStart()
     elseif event == "PLAYER_REGEN_ENABLED" then
         local wasDirty = T.dirty
-        T.OnCombatEnd()
-        if wasDirty then Publish() end
+        T.OnCombatEnd(pendingLevel)
+        if wasDirty then AfterRecompute() end
     elseif event == "TRAINER_SHOW" then
         local def = T.Def()
         if def and T.Capture(def.class) then
@@ -273,8 +284,8 @@ function U.OnEvent(event, arg1, arg2, arg3)
             if BFA.TrainerMap then BFA.TrainerMap.Refresh() end
         end
     elseif event == "PLAYER_LEVEL_UP" then
+        pendingLevel = tonumber(arg1) or ((UnitLevel("player") or 0) + 0)
         U.Update()
-        U.Remind("level")
     else
         U.Update()
     end

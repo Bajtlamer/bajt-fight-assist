@@ -288,9 +288,10 @@ end)
 
 local lastFloat = 0
 -- Floating text without the range setting check (the old rank alert has its own setting).
+-- Returns true when the text was shown, false when the throttle swallowed it.
 function UI.FloatText(text, c)
     local now = GetTime()
-    if now - lastFloat < 0.6 then return end
+    if now - lastFloat < 0.6 then return false end
     lastFloat = now
     BFA:Log("UI", "FLOAT " .. text)
     float.text:SetText(text)
@@ -298,6 +299,7 @@ function UI.FloatText(text, c)
     floatElapsed = 0
     float:SetAlpha(1)
     float:Show()
+    return true
 end
 
 function UI.Float(state, label, tone)
