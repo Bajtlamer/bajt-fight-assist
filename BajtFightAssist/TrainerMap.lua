@@ -1,27 +1,21 @@
 -- Bajt's Fight Assist: trainer icons on the world map and the game's waypoint on the nearest trainer.
--- Pins use the game's base pin template (MapCanvasPinTemplate) when this client has it; WoW Forever may not, then the
--- world map shows no trainer icons and Find trainer uses the waypoint or names the trainer. Every map function is
--- checked before use.
+-- WoW Forever has the map data provider but no MapCanvasPinTemplate, so the icons are our own small frames placed on
+-- the map canvas (no XML template). Every map function is checked before use.
 local ADDON, BFA = ...
 local P = { providerAdded = false }
 BFA.TrainerMap = P
 local T = BFA.Training
 
-local TEMPLATE = "MapCanvasPinTemplate"
+local SIZE = 16
 local FALLBACK_ICON = "Interface\\Icons\\Ability_Stealth"
 
 ---------------------------------------------------------------------------
--- Pins
+-- Icons
 ---------------------------------------------------------------------------
-local function TemplateAvailable()
-    if C_XMLUtil and C_XMLUtil.GetTemplateInfo then return C_XMLUtil.GetTemplateInfo(TEMPLATE) ~= nil end
-    return MapCanvasPinMixin ~= nil
-end
-
-local function OnEnter(pin)
-    local e = pin.trainer
+local function OnEnter(icon)
+    local e = icon.trainer
     if not e or not GameTooltip then return end
-    GameTooltip:SetOwner(pin, "ANCHOR_RIGHT")
+    GameTooltip:SetOwner(icon, "ANCHOR_RIGHT")
     GameTooltip:SetText(e.name)
     GameTooltip:AddLine(BFA.TrainingUI.Zone(e.mapID), 1, 1, 1)
     GameTooltip:AddLine(e.confirmed and "confirmed" or "not confirmed yet", 0.6, 0.6, 0.6)
@@ -30,31 +24,22 @@ end
 
 local function OnLeave() if GameTooltip then GameTooltip:Hide() end end
 
--- Dress a base template pin as a trainer icon. The pin returns to a shared pool when removed, so Undress clears it.
-local function Dress(pin, e)
-    pin.trainer = e
-    pin:SetSize(16, 16)
-    if not pin.bfaIcon then pin.bfaIcon = pin:CreateTexture(nil, "ARTWORK") end
-    local icon = pin.bfaIcon
-    icon:SetAllPoints()
+local function NewIcon(canvas)
+    local f = CreateFrame("Button", nil, canvas)
+    f:SetSize(SIZE, SIZE)
+    f:SetFrameLevel((canvas.GetFrameLevel and canvas:GetFrameLevel() or 1) + 20)
+    local tex = f:CreateTexture(nil, "ARTWORK")
+    tex:SetAllPoints()
     local coords = CLASS_ICON_TCOORDS and CLASS_ICON_TCOORDS[select(2, UnitClass("player"))]
     if coords then
-        icon:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
-        icon:SetTexCoord(unpack(coords))
+        tex:SetTexture("Interface\\TargetingFrame\\UI-Classes-Circles")
+        tex:SetTexCoord(unpack(coords))
     else
-        icon:SetTexture(FALLBACK_ICON)
+        tex:SetTexture(FALLBACK_ICON)
     end
-    icon:Show()
-    pin:SetScript("OnEnter", OnEnter)
-    pin:SetScript("OnLeave", OnLeave)
-    pin:SetPosition(e.x, e.y)
-end
-
-local function Undress(pin)
-    pin.trainer = nil
-    if pin.bfaIcon then pin.bfaIcon:Hide() end
-    pin:SetScript("OnEnter", nil)
-    pin:SetScript("OnLeave", nil)
+    f:SetScript("OnEnter", OnEnter)
+    f:SetScript("OnLeave", OnLeave)
+    return f
 end
 
 ---------------------------------------------------------------------------
@@ -64,29 +49,40 @@ local provider
 
 local function NewProvider()
     local p = CreateFromMixins(MapCanvasDataProviderMixin)
-    p.pins = {}
+    p.icons = {}
     function p:RemoveAllData()
-        local map = self:GetMap()
-        for _, pin in ipairs(self.pins) do
-            Undress(pin)
-            map:RemovePin(pin)
+        for _, icon in ipairs(self.icons) do
+            icon.trainer = nil
+            icon:Hide()
         end
-        self.pins = {}
     end
     function p:RefreshAllData()
         self:RemoveAllData()
         local map = self:GetMap()
+        local canvas = map:GetCanvas()
+        local w, h = canvas:GetSize()
+        -- The canvas zooms; keep the icons the same size on screen.
+        local scale = map.GetCanvasScale and map:GetCanvasScale() or 1
         local id = map:GetMapID()
+        local n = 0
         for _, e in ipairs(T.Trainers()) do
             if e.mapID == id and e.x and e.y then
-                local pin = map:AcquirePin(TEMPLATE)
-                if pin then
-                    Dress(pin, e)
-                    self.pins[#self.pins + 1] = pin
+                n = n + 1
+                local icon = self.icons[n]
+                if not icon then
+                    icon = NewIcon(canvas)
+                    self.icons[n] = icon
                 end
+                icon.trainer = e
+                icon:SetScale(1 / scale)
+                icon:ClearAllPoints()
+                icon:SetPoint("CENTER", canvas, "TOPLEFT", e.x * w * scale, -e.y * h * scale)
+                icon:Show()
             end
         end
     end
+    function p:OnCanvasScaleChanged() self:RefreshAllData() end
+    function p:OnMapChanged() self:RefreshAllData() end
     return p
 end
 
@@ -95,10 +91,6 @@ function P.Setup()
     if provider or not T.Def() then return end
     if not (WorldMapFrame and WorldMapFrame.AddDataProvider and CreateFromMixins and MapCanvasDataProviderMixin) then
         BFA:Log("Train", "world map data provider not available")
-        return
-    end
-    if not TemplateAvailable() then
-        BFA:Log("Train", TEMPLATE .. " not available, no trainer icons on the world map")
         return
     end
     local ok, err = pcall(function()

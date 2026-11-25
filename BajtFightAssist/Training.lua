@@ -81,8 +81,12 @@ function T.ReadTrainer()
     reading = true
     local saved, collapsed, expanded = {}, {}, false
     local ok, rows = pcall(function()
-        for _, f in ipairs(FILTERS) do saved[f] = GetTrainerServiceTypeFilter(f) end
-        for _, f in ipairs(FILTERS) do SetTrainerServiceTypeFilter(f, 1) end
+        -- WoW Forever wants booleans here ("Missing on/off parameter" for 1); 1/nil from older clients is converted.
+        for _, f in ipairs(FILTERS) do
+            local v = GetTrainerServiceTypeFilter(f)
+            saved[f] = (v == true or v == 1)
+        end
+        for _, f in ipairs(FILTERS) do SetTrainerServiceTypeFilter(f, true) end
         local any = false
         for i = 1, GetNumTrainerServices() do
             local name, _, kind, isExpanded = GetTrainerServiceInfo(i)

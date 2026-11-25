@@ -92,7 +92,7 @@ local tradeskill = false
 local failRow = nil
 local onFilter = nil
 local function resetTrainer()
-    filters = { available = 1, unavailable = 0, used = 0 }
+    filters = { available = true, unavailable = false, used = false }
     services = {
         { name = "Combat", type = "header" },
         { name = "Sinister Strike", rank = "Rank 2", type = "used", level = 6, cost = 100, spell = 1757 },
@@ -103,7 +103,9 @@ local function resetTrainer()
 end
 resetTrainer()
 function GetTrainerServiceTypeFilter(t) return filters[t] end
+-- WoW Forever wants a boolean: 1 or nil raise "Missing on/off parameter".
 function SetTrainerServiceTypeFilter(t, v)
+    if type(v) ~= "boolean" then error("Missing on/off parameter in SetTrainerServiceTypeFilter") end
     filters[t] = v
     if onFilter then onFilter() end
 end
@@ -159,7 +161,7 @@ check(T.Capture and T.Capture("ROGUE") == true, "capture succeeds")
 local fams = db.training and db.training.ROGUE and db.training.ROGUE.families or {}
 check(fams["Sinister Strike"] and #fams["Sinister Strike"] == 2 and fams["Sprint"] ~= nil and fams["Combat"] == nil,
     "capture stores families without headers")
-check(filters.available == 1 and filters.unavailable == 0 and filters.used == 0, "player filters restored")
+check(filters.available == true and filters.unavailable == false and filters.used == false, "player filters restored")
 local tr = db.trainers and db.trainers.ROGUE and db.trainers.ROGUE[918]
 check(tr and tr.confirmed and tr.mapID == 1453 and tr.x == 0.5 and tr.y == 0.6 and tr.name == "Osborne"
     and tr.faction == "Alliance", "trainer location confirmed")
@@ -167,7 +169,7 @@ check(T.Families and T.Families("ROGUE") == db.training.ROGUE.families, "capture
 
 local captured = db.training.ROGUE.captured
 resetTrainer(); failRow = 3
-check(T.Capture("ROGUE") == false and filters.unavailable == 0 and filters.used == 0, "filters restored after an error")
+check(T.Capture("ROGUE") == false and filters.unavailable == false and filters.used == false, "filters restored after an error")
 resetTrainer(); tradeskill = true
 check(T.Capture("ROGUE") == false, "profession trainer ignored")
 resetTrainer(); services = {}
@@ -550,16 +552,10 @@ function CreateFromMixins(...)
 end
 local provider
 WorldMapFrame = { AddDataProvider = function(_, p) provider = p end }
--- WoW Forever: the base pin template does not exist when the addon loads
-local templates = {}
-C_XMLUtil = { GetTemplateInfo = function(name) return templates[name] end }
+-- WoW Forever has no MapCanvasPinTemplate: the icons are our own frames on the map canvas, no template needed
+C_XMLUtil = { GetTemplateInfo = function() return nil end }
 P.Setup()
-check(provider == nil and P.providerAdded == false and logged("MapCanvasPinTemplate not available") >= 1,
-    "no pin template: no data provider, logged")
-check(P.Go():find("^Waypoint set") ~= nil, "no pin template: waypoint still works")
-templates.MapCanvasPinTemplate = { type = "Frame" }
-P.Setup()
-check(provider ~= nil and P.providerAdded == true, "pin template appears later: data provider added on retry")
+check(provider ~= nil and P.providerAdded == true, "data provider added without any pin template")
 check(P.Go() == "Waypoint set: A1, Stormwind City (not confirmed yet)" and wp and wp.uiMapID == 1453 and tracked == true,
     "waypoint set on the nearest trainer")
 C_Map.CanSetUserWaypointOnMap = function() return false end
@@ -575,36 +571,50 @@ player.x = nil
 check(P.Go() == "Your position is unknown here. See /bfa train for the list.", "position unknown")
 player.x = 0.5
 
--- Data provider: base template pins, only for trainers on the shown map, only our own pins removed
-local acquired, removedPins, removedAll = {}, {}, 0
-local function FakePin()
-    local pin = { scripts = {} }
-    pin.SetPosition = function(self, x, y) self.x, self.y = x, y end
-    pin.CreateTexture = function() return stub() end
-    pin.SetSize = function() end
-    pin.SetScript = function(self, name, fn) self.scripts[name] = fn end
-    return pin
+-- Data provider: own frames on the canvas, only for trainers on the shown map, reused on refresh
+local created = {}
+local saveCF = CreateFrame
+function CreateFrame(kind, name, parent, ...)
+    if kind == "Button" and parent and parent.isCanvas then
+        local f = { scripts = {}, shown = true, kind = kind, parent = parent }
+        f.SetPoint = function(self, point, rel, relPoint, x, y) self.point = { point, rel, relPoint, x, y } end
+        f.ClearAllPoints = function() end
+        f.SetSize = function() end
+        f.SetScale = function(self, v) self.scale = v end
+        f.SetFrameStrata = function() end
+        f.SetFrameLevel = function() end
+        f.CreateTexture = function() return stub() end
+        f.SetScript = function(self, n, fn) self.scripts[n] = fn end
+        f.Show = function(self) self.shown = true end
+        f.Hide = function(self) self.shown = false end
+        created[#created + 1] = f
+        return f
+    end
+    return saveCF(kind, name, parent, ...)
 end
+local canvas = { isCanvas = true, GetSize = function() return 1000, 800 end, GetFrameLevel = function() return 5 end }
 local fakeMap = {
     GetMapID = function() return 1453 end,
-    RemoveAllPinsByTemplate = function() removedAll = removedAll + 1 end,
-    RemovePin = function(_, pin) removedPins[#removedPins + 1] = pin end,
-    AcquirePin = function(_, template)
-        local pin = FakePin()
-        acquired[#acquired + 1] = { template = template, pin = pin }
-        return pin
-    end,
+    GetCanvas = function() return canvas end,
+    GetCanvasScale = function() return 2 end,
 }
 savedProvider.GetMap = function() return fakeMap end
 savedProvider:RefreshAllData()
-check(#acquired == 1 and acquired[1].template == "MapCanvasPinTemplate" and acquired[1].pin.trainer.npc == 1
-    and acquired[1].pin.x == 0.5, "one pin on the shown map, positioned")
-check(acquired[1].pin.scripts.OnEnter ~= nil, "pin has a tooltip")
+check(#created == 1 and created[1].trainer.npc == 1 and created[1].shown, "one icon on the shown map")
+-- The icon has scale 1/zoom, so its offsets are in its own units: canvas position x * width * zoom (0.5 * 1000 * 2).
+check(created[1].point and created[1].point[1] == "CENTER" and created[1].point[2] == canvas and created[1].point[4] == 1000
+    and created[1].point[5] == -800, "icon placed at the trainer position on the canvas")
+check(created[1].scale == 0.5, "icon keeps its size when the map is zoomed")
+check(created[1].scripts.OnEnter ~= nil, "icon has a tooltip")
+fakeMap.GetMapID = function() return 1429 end
 savedProvider:RefreshAllData()
-check(#removedPins == 1 and removedPins[1] == acquired[1].pin and removedAll == 0, "only our own pins removed")
+check(#created == 1 and created[1].trainer.npc == 2 and created[1].point[4] == 1200, "frames reused on another map")
+fakeMap.GetMapID = function() return 1414 end
+savedProvider:RefreshAllData()
+check(#created == 1 and created[1].shown == false, "no trainer on the map: icons hidden")
+CreateFrame = saveCF
 local tocText = io.open(root .. "/BajtFightAssist/BajtFightAssist.toc"):read("*a")
 check(not tocText:find("TrainerMap.xml", 1, true), "no XML pin template in the TOC")
-
 
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")
