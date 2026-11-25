@@ -50,6 +50,11 @@ for line in io.lines(root .. "/BajtFightAssist/BajtFightAssist.toc") do
 end
 BFA.OnEvent("ADDON_LOADED", "BajtFightAssist")
 local db = BFA.db
+local function logged(text)
+    local n = 0
+    for _, line in ipairs(db.logLines or {}) do if line:find(text, 1, true) then n = n + 1 end end
+    return n
+end
 
 ---------------------------------------------------------------------------
 -- Event registration survives events the client does not know
@@ -191,6 +196,17 @@ services = { { name = "Weapons", type = "header" }, { name = "Swords", rank = ""
     { name = "Daggers", rank = "", type = "used", level = 1, cost = 1000 } }
 check(T.Capture("ROGUE") == false and db.training.ROGUE == beforeWM and next(db.trainers.ROGUE) == nil,
     "weapon master: rank table and trainer list untouched")
+check(logged("row Swords | rank '' | type available | level 1 | spell nil") == 1, "rejected list: raw rows logged")
+
+-- WoW Forever: no rank text on the trainer row; the spell's own subtext has it
+resetTrainer()
+db.training.ROGUE = nil
+services[2].rank, services[3].rank = "", nil
+local subtexts = { [1757] = "Rank 2", [1752] = "Rank 1" }
+function GetSpellSubtext(id) return subtexts[id] end
+check(T.Capture("ROGUE") == true and db.training.ROGUE.families["Sinister Strike"][2].rank == 2,
+    "rank from the spell subtext when the row has none")
+GetSpellSubtext = nil
 
 -- Collapsed header: expanded for the read, collapsed again afterwards
 resetTrainer()
@@ -326,11 +342,6 @@ local function floats(text)
     for _, line in ipairs(db.logLines or {}) do
         if line:find("FLOAT " .. text, 1, true) then n = n + 1 end
     end
-    return n
-end
-local function logged(text)
-    local n = 0
-    for _, line in ipairs(db.logLines or {}) do if line:find(text, 1, true) then n = n + 1 end end
     return n
 end
 setFamilies()

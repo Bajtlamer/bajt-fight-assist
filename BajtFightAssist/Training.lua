@@ -107,8 +107,14 @@ function T.ReadTrainer()
                 local level = GetTrainerServiceLevelReq(i)
                 if type(level) == "number" then
                     local cost = GetTrainerServiceCost and GetTrainerServiceCost(i) or nil
-                    out[#out + 1] = { name = name, rankText = rankText, level = level, cost = cost,
-                        spell = SpellFromTooltip(i) }
+                    local spell = SpellFromTooltip(i)
+                    -- WoW Forever leaves the row's rank text empty; the spell's own subtext carries it.
+                    if not T.ParseRank(rankText) and spell and GetSpellSubtext then
+                        local okSub, sub = pcall(GetSpellSubtext, spell)
+                        if okSub and T.ParseRank(sub) then rankText = sub end
+                    end
+                    out[#out + 1] = { name = name, rankText = rankText, level = level, cost = cost, spell = spell,
+                        kind = kind }
                 else
                     Log("trainer row without level skipped: " .. tostring(name) .. " " .. tostring(rankText))
                 end
@@ -141,6 +147,10 @@ function T.ReadTrainer()
     for _, r in ipairs(rows) do if (T.ParseRank(r.rankText) or 0) >= 2 then ranked = true end end
     if not ranked then
         Log("trainer ignored: no ranked spells (weapon master or similar)")
+        for _, r in ipairs(rows) do
+            Log(string.format("  row %s | rank '%s' | type %s | level %s | spell %s", tostring(r.name),
+                tostring(r.rankText or ""), tostring(r.kind), tostring(r.level), tostring(r.spell)))
+        end
         return nil, "unranked"
     end
     return rows
