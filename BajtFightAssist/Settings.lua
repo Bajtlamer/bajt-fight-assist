@@ -102,6 +102,8 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA:Say("Test sequence running.")
     elseif cmd == "debug" then
         Debug()
+    elseif cmd == "probe" then
+        for _, r in ipairs(BFA.Training.Probe()) do BFA:Say(r.name .. ": " .. (r.ok and "yes" or "missing")) end
     elseif cmd == "reset" then
         for k, v in pairs(BFA.DEFAULTS) do
             if type(v) == "table" then db[k] = { unpack(v) } else db[k] = v end
@@ -109,6 +111,6 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA.UI.PlaceScreenBadge()
         BFA:Say("Settings reset.")
     else
-        BFA:Say("/bfa (settings window) | on|off | anchor target|nameplate|both|screen | text on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | scan | scale N | unlock | lock | test | debug | reset")
+        BFA:Say("/bfa (settings window) | on|off | anchor target|nameplate|both|screen | text on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | scan | scale N | unlock | lock | test | debug | probe | reset")
     end
 end
