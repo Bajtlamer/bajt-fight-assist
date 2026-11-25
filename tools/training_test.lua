@@ -128,9 +128,11 @@ local function Visible()
     return out
 end
 function GetNumTrainerServices() return #Visible() end
+local forever = false -- WoW Forever row format: name, type, icon, level (no rank text)
 function GetTrainerServiceInfo(i)
     if i == failRow then error("trainer read failed") end
     local s = Visible()[i]
+    if forever then return s.name, s.type, 136189, s.level end
     return s.name, s.rank, s.type, s.expanded ~= false
 end
 function GetTrainerServiceLevelReq(i) return Visible()[i].level end
@@ -207,6 +209,38 @@ function GetSpellSubtext(id) return subtexts[id] end
 check(T.Capture("ROGUE") == true and db.training.ROGUE.families["Sinister Strike"][2].rank == 2,
     "rank from the spell subtext when the row has none")
 GetSpellSubtext = nil
+
+-- WoW Forever trainer rows (from the in-game log): type instead of rank text, level 0 on learned rows
+resetTrainer()
+db.training.ROGUE = nil
+forever = true
+services = {
+    { name = "Combat", type = "header" },
+    { name = "Sinister Strike", type = "used", level = 0, spell = 1758 },
+    { name = "Sinister Strike", type = "used", level = 0, spell = 1757 },
+    { name = "Sap", type = "used", level = 0, spell = 6770 },
+    { name = "Sprint", type = "used", level = 0, spell = 2983 },
+    { name = "Sinister Strike", type = "unavailable", level = 22, spell = 1759 },
+    { name = "Sap", type = "unavailable", level = 28, spell = 2070 },
+}
+local learnedAt = { [1752] = 1, [1757] = 6, [1758] = 14, [6770] = 10, [2983] = 10 }
+GetSpellLevelLearned = function(id) return learnedAt[id] end
+check(T.Capture("ROGUE") == true, "Forever rows captured")
+local ff = db.training.ROGUE.families
+check(ff["Combat"] == nil and ff["Sinister Strike"] and #ff["Sinister Strike"] == 3, "Forever: header skipped, families built")
+check(ff["Sinister Strike"][1].spell == 1757 and ff["Sinister Strike"][1].level == 6 and ff["Sinister Strike"][2].spell == 1758
+    and ff["Sinister Strike"][3].rank == 3, "Forever: ranks ordered by learn level")
+check(ff["Sap"][1].spell == 6770 and ff["Sap"][2].spell == 2070 and ff["Sap"][2].rank == 2,
+    "Forever: rank order by level, not by spell id")
+-- weapon master in Forever format: every name once
+resetTrainer()
+local keepTable = db.training.ROGUE
+services = { { name = "Swords", type = "available", level = 1, spell = 201 }, { name = "Daggers", type = "used", level = 0, spell = 1180 } }
+check(T.Capture("ROGUE") == false and db.training.ROGUE == keepTable, "Forever: weapon master rejected")
+forever = false
+GetSpellLevelLearned = nil
+resetTrainer()
+db.training.ROGUE = keepTable
 
 -- Collapsed header: expanded for the read, collapsed again afterwards
 resetTrainer()
@@ -315,6 +349,30 @@ function GetSpellBookItemInfo(i) if i == 1 then return "SPELL", SS[3] end return
 T.Recompute()
 check(db.training.ROGUE.families["Sinister Strike"][3].spell == SS[3], "id filled from spellbook")
 function GetNumSpellTabs() return 0 end
+
+-- Innate rank 1 (not on the trainer list) added from the modern spellbook API, ranks renumbered
+db.training.ROGUE = { captured = 1, families = { ["Sinister Strike"] = {
+    { rank = 1, spell = SS[2], level = 6 }, { rank = 2, spell = SS[3], level = 14 }, { rank = 3, spell = SS[4], level = 22 } } } }
+GetNumSpellTabs = nil
+C_SpellBook = {
+    GetNumSpellBookSkillLines = function() return 1 end,
+    GetSpellBookSkillLineInfo = function() return { itemIndexOffset = 0, numSpellBookItems = 2 } end,
+    GetSpellBookItemInfo = function(i)
+        if i == 1 then return { name = "Sinister Strike", spellID = SS[1] } end
+        return { name = "Stealth", spellID = 1784 }
+    end,
+}
+GetSpellLevelLearned = function(id) if id == SS[1] then return 1 end end
+T.Recompute()
+local ssf = db.training.ROGUE.families["Sinister Strike"]
+check(#ssf == 4 and ssf[1].spell == SS[1] and ssf[1].rank == 1 and ssf[4].spell == SS[4] and ssf[4].rank == 4,
+    "innate rank 1 added from the spellbook, ranks renumbered")
+T.Recompute()
+check(#db.training.ROGUE.families["Sinister Strike"] == 4, "spellbook rank added only once")
+C_SpellBook = nil
+GetSpellLevelLearned = nil
+function GetNumSpellTabs() return 0 end
+setFamilies()
 
 inCombat = true
 T.dirty = false

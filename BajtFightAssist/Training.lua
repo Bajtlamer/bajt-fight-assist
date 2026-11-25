@@ -44,16 +44,55 @@ function T.ParseRank(text)
 end
 
 -- rows: { name, rankText, level, cost, spell } -> { [name] = { {rank, spell, level, cost}, ... } sorted by rank }
+-- Ranks come from the rank text when every row of the family has one (Classic). WoW Forever has no rank text: the
+-- ranks are then numbered in order of learn level (spell IDs do not follow rank order, Sap 6770 before 2070).
+function T.Renumber(list)
+    for i, e in ipairs(list) do e.order = e.order or i end
+    table.sort(list, function(a, b)
+        if (a.level or 0) ~= (b.level or 0) then return (a.level or 0) < (b.level or 0) end
+        return a.order < b.order
+    end)
+    for i, e in ipairs(list) do e.rank, e.order = i, nil end
+end
+
 function T.BuildFamilies(rows)
-    local families = {}
-    for _, row in ipairs(rows) do
+    local families, textual = {}, {}
+    for i, row in ipairs(rows) do
         local list = families[row.name] or {}
         families[row.name] = list
-        list[#list + 1] = { rank = T.ParseRank(row.rankText) or 1, spell = row.spell, level = row.level, cost = row.cost }
+        local rank = T.ParseRank(row.rankText)
+        if textual[row.name] == nil then textual[row.name] = true end
+        if not rank then textual[row.name] = false end
+        list[#list + 1] = { rank = rank or 1, spell = row.spell, level = row.level, cost = row.cost, order = i }
     end
-    for _, list in pairs(families) do table.sort(list, function(a, b) return a.rank < b.rank end) end
+    for name, list in pairs(families) do
+        if textual[name] then
+            table.sort(list, function(a, b) return a.rank < b.rank end)
+            for _, e in ipairs(list) do e.order = nil end
+        else
+            T.Renumber(list)
+        end
+    end
     return families
 end
+
+local TYPES = { used = true, available = true, unavailable = true, header = true }
+
+-- One trainer row in either format. Classic: name, rankText, type, isExpanded.
+-- WoW Forever (retail style): name, type, icon, level; header expansion is not reported (nil).
+local function Row(i)
+    local a, b, c, d = GetTrainerServiceInfo(i)
+    if TYPES[b] then return a, nil, b, nil end
+    return a, b, c, d
+end
+
+local function LearnLevel(id)
+    local fn = (C_Spell and C_Spell.GetSpellLevelLearned) or GetSpellLevelLearned
+    if not fn or not id then return nil end
+    local ok, lvl = pcall(fn, id)
+    return ok and type(lvl) == "number" and lvl > 0 and lvl or nil
+end
+T.LearnLevel = LearnLevel
 
 local FILTERS = { "available", "unavailable", "used" }
 local scanTip
@@ -92,8 +131,8 @@ function T.ReadTrainer()
             tostring(GetNumTrainerServices())))
         local any = false
         for i = 1, GetNumTrainerServices() do
-            local name, _, kind, isExpanded = GetTrainerServiceInfo(i)
-            if kind == "header" and not isExpanded then collapsed[name] = true any = true end
+            local name, _, kind, isExpanded = Row(i)
+            if kind == "header" and isExpanded == false then collapsed[name] = true any = true end
         end
         if any then
             if not ExpandTrainerSkillLine then error("collapsed header and no ExpandTrainerSkillLine") end
@@ -102,12 +141,14 @@ function T.ReadTrainer()
         end
         local out = {}
         for i = 1, GetNumTrainerServices() do
-            local name, rankText, kind = GetTrainerServiceInfo(i)
+            local name, rankText, kind = Row(i)
             if name and kind ~= "header" then
                 local level = GetTrainerServiceLevelReq(i)
+                local spell = SpellFromTooltip(i)
+                -- Learned rows report level 0 in WoW Forever: ask the spell when it is learned.
+                if level == 0 or level == nil then level = LearnLevel(spell) or level end
                 if type(level) == "number" then
                     local cost = GetTrainerServiceCost and GetTrainerServiceCost(i) or nil
-                    local spell = SpellFromTooltip(i)
                     -- WoW Forever leaves the row's rank text empty; the spell's own subtext carries it.
                     if not T.ParseRank(rankText) and spell and GetSpellSubtext then
                         local okSub, sub = pcall(GetSpellSubtext, spell)
@@ -125,7 +166,7 @@ function T.ReadTrainer()
     if expanded and CollapseTrainerSkillLine then
         pcall(function()
             for i = GetNumTrainerServices(), 1, -1 do
-                local name, _, kind = GetTrainerServiceInfo(i)
+                local name, _, kind = Row(i)
                 if kind == "header" and collapsed[name] then CollapseTrainerSkillLine(i) end
             end
         end)
@@ -142,9 +183,12 @@ function T.ReadTrainer()
         Log("trainer list empty")
         return nil, "empty"
     end
-    -- A class trainer teaches ranked spells; a weapon master (same window) does not.
-    local ranked = false
-    for _, r in ipairs(rows) do if (T.ParseRank(r.rankText) or 0) >= 2 then ranked = true end end
+    -- A class trainer teaches several ranks of a spell; a weapon master (same window) lists every name once.
+    local ranked, seen = false, {}
+    for _, r in ipairs(rows) do
+        if seen[r.name] or (T.ParseRank(r.rankText) or 0) >= 2 then ranked = true end
+        seen[r.name] = true
+    end
     if not ranked then
         Log("trainer ignored: no ranked spells (weapon master or similar)")
         for _, r in ipairs(rows) do
@@ -244,28 +288,64 @@ function T.SetIgnored(family, on)
     Log("keep low rank " .. family .. " = " .. tostring(on and true or false))
 end
 
--- Fill missing spell IDs from the spellbook by name and rank text.
-local function FillFromSpellbook(families)
-    local missing = false
-    for _, list in pairs(families) do
-        for _, e in ipairs(list) do if not e.spell then missing = true end end
+-- Spellbook entries { name, sub, id } through the modern (C_SpellBook) or the Classic API.
+local function SpellbookEntries()
+    local out = {}
+    if C_SpellBook and C_SpellBook.GetNumSpellBookSkillLines then
+        local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+        for line = 1, C_SpellBook.GetNumSpellBookSkillLines() do
+            local info = C_SpellBook.GetSpellBookSkillLineInfo(line)
+            if info then
+                for i = info.itemIndexOffset + 1, info.itemIndexOffset + info.numSpellBookItems do
+                    local item = C_SpellBook.GetSpellBookItemInfo(i, bank)
+                    if item and item.name then
+                        out[#out + 1] = { name = item.name, sub = item.subName, id = item.spellID or item.actionID }
+                    end
+                end
+            end
+        end
+    elseif GetNumSpellTabs then
+        for tab = 1, GetNumSpellTabs() do
+            local _, _, offset, count = GetSpellTabInfo(tab)
+            for i = offset + 1, offset + count do
+                local name, sub = GetSpellBookItemName(i, "spell")
+                if name then
+                    local _, id = GetSpellBookItemInfo(i, "spell")
+                    out[#out + 1] = { name = name, sub = sub, id = id }
+                end
+            end
+        end
     end
-    if not missing or not GetNumSpellTabs then return end
-    for tab = 1, GetNumSpellTabs() do
-        local _, _, offset, count = GetSpellTabInfo(tab)
-        for i = offset + 1, offset + count do
-            local name, sub = GetSpellBookItemName(i, "spell")
-            local list = name and families[name]
-            if list then
-                local rank = T.ParseRank(sub) or 1
-                for _, e in ipairs(list) do
-                    if e.rank == rank and not e.spell then
-                        local _, id = GetSpellBookItemInfo(i, "spell")
-                        if type(id) == "number" then
-                            e.spell = id
-                            Log(string.format("spell id from spellbook: %s %d = %d", name, rank, id))
+    return out
+end
+
+-- Complete the families from the spellbook: fill missing spell IDs by rank text (Classic), and add ranks the trainer
+-- does not teach, such as the rank 1 a character starts with (Sinister Strike 1752), renumbering by learn level.
+local function FillFromSpellbook(families)
+    for _, sb in ipairs(SpellbookEntries()) do
+        local list = families[sb.name]
+        if list and type(sb.id) == "number" then
+            local present = false
+            for _, e in ipairs(list) do if e.spell == sb.id then present = true end end
+            if not present then
+                local rank = T.ParseRank(sb.sub)
+                local filled = false
+                if rank then
+                    for _, e in ipairs(list) do
+                        if e.rank == rank and not e.spell then
+                            e.spell, filled = sb.id, true
+                            Log(string.format("spell id from spellbook: %s %d = %d", sb.name, rank, sb.id))
                         end
                     end
+                end
+                if not filled then
+                    list[#list + 1] = { rank = rank or 0, spell = sb.id, level = LearnLevel(sb.id) or 0, cost = 0 }
+                    if rank then
+                        table.sort(list, function(a, b) return a.rank < b.rank end)
+                    else
+                        T.Renumber(list)
+                    end
+                    Log(string.format("rank from spellbook: %s spell %d", sb.name, sb.id))
                 end
             end
         end
@@ -281,7 +361,8 @@ local function PrevKnown(family, list, i)
     if e.rank <= 1 then return true end
     local prev = list[i - 1]
     if prev and prev.rank == e.rank - 1 then return Known(prev) end
-    return GetSpellInfo and GetSpellInfo(family) ~= nil or false
+    local info = (C_Spell and C_Spell.GetSpellInfo) or GetSpellInfo
+    return info and info(family) ~= nil or false
 end
 
 -- Spell IDs on the action bars, through macros when GetMacroSpell exists.
