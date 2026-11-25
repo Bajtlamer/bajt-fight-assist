@@ -418,5 +418,70 @@ check(T.dirty == true, "level up in combat postpones the recompute")
 U.OnEvent("PLAYER_REGEN_ENABLED")
 check(T.dirty == false and BFA.Minimap.count == 3, "combat end recomputes and updates the minimap number")
 
+---------------------------------------------------------------------------
+-- Task 7: world map pins and waypoint
+---------------------------------------------------------------------------
+local P = BFA.TrainerMap
+check(type(P) == "table", "BFA.TrainerMap exists")
+P = P or { Go = function() return "" end, Setup = function() end }
+db.trainers.ROGUE = {}
+player.map, player.x, player.y = 1453, 0.5, 0.5
+local wp, tracked
+C_Map.SetUserWaypoint = function(point) wp = point end
+C_Map.CanSetUserWaypointOnMap = function() return true end
+UiMapPoint = { CreateFromCoordinates = function(mapID, x, y) return { uiMapID = mapID, x = x, y = y } end }
+C_SuperTrack = { SetSuperTrackedUserWaypoint = function(on) tracked = on end }
+MapCanvasDataProviderMixin = {}
+MapCanvasPinMixin = { MarkerFromBlizzard = function() end }
+function CreateFromMixins(...)
+    local out = {}
+    for _, m in ipairs({ ... }) do for k, v in pairs(m) do out[k] = v end end
+    return out
+end
+local provider
+WorldMapFrame = { AddDataProvider = function(_, p) provider = p end }
+P.Setup()
+check(BajtFightAssistTrainerPinMixin.MarkerFromBlizzard ~= nil, "pin mixin gets the map pin methods at setup")
+check(P.Go() == "Waypoint set: A1, Stormwind City (not confirmed yet)" and wp and wp.uiMapID == 1453 and tracked == true,
+    "waypoint set on the nearest trainer")
+C_Map.CanSetUserWaypointOnMap = function() return false end
+check(P.Go():find("^Marked on the world map") ~= nil, "map refusing a waypoint: map pins only")
+C_Map.CanSetUserWaypointOnMap = function() return true end
+C_Map.SetUserWaypoint = nil
+check(P.Go() == "Marked on the world map: A1, Stormwind City (not confirmed yet)", "fallback to map pins")
+local savedProvider = provider
+provider = nil
+WorldMapFrame = nil
+local P2 = BFA.TrainerMap
+P2.providerAdded = false
+check(P.Go() == "A1, Stormwind City (not confirmed yet)", "name and zone only")
+player.x = nil
+check(P.Go() == "Your position is unknown here. See /bfa train for the list.", "position unknown")
+player.x = 0.5
+
+-- Data provider: pins only for trainers on the shown map
+local pins, removed = {}, 0
+local fakeMap = {
+    GetMapID = function() return 1453 end,
+    RemoveAllPinsByTemplate = function() removed = removed + 1 end,
+    AcquirePin = function(_, template, data) pins[#pins + 1] = { template = template, data = data } end,
+}
+check(savedProvider ~= nil, "data provider added to the world map")
+if savedProvider then
+    savedProvider.GetMap = function() return fakeMap end
+    savedProvider:RefreshAllData()
+    check(removed == 1 and #pins == 1 and pins[1].data.npc == 1 and pins[1].template == "BajtFightAssistTrainerPinTemplate",
+        "pins only for the shown map")
+end
+local okPin = pcall(function()
+    local pin = CreateFromMixins(BajtFightAssistTrainerPinMixin)
+    pin.SetPosition = function() end
+    pin.Icon = stub()
+    pin.SetScript = function() end
+    pin:OnLoad()
+    pin:OnAcquired(A1)
+end)
+check(okPin, "pin mixin loads and acquires")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")
