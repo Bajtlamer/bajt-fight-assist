@@ -406,20 +406,25 @@ function T.Recompute(newLevel)
     local result = { class = class, level = level, trainable = {}, stale = {}, nextRanks = {}, cost = 0 }
     local byspell, knownRank, nextAll = {}, {}, {}
     for family, list in pairs(families) do
+        -- Highest learned rank. Lower ranks count as learned too: a rank replaced by a higher one is no longer
+        -- reported by IsPlayerSpell (WoW Forever).
         local top = 0
-        for i, e in ipairs(list) do
+        for _, e in ipairs(list) do
             if e.spell then byspell[e.spell] = { family = family, rank = e.rank } end
-            if Known(e) then top = e.rank end
-            local prevKnown = PrevKnown(family, list, i)
-            if not Known(e) and prevKnown and e.level <= level then
+            if Known(e) and e.rank > top then top = e.rank end
+        end
+        for i, e in ipairs(list) do
+            local reachable
+            if top > 0 then reachable = (e.rank == top + 1) else reachable = PrevKnown(family, list, i) end
+            if e.rank > top and reachable and e.level <= level then
                 result.trainable[#result.trainable + 1] = { family = family, rank = e.rank, level = e.level, cost = e.cost }
                 result.cost = result.cost + (e.cost or 0)
             end
         end
         knownRank[family] = top
-        -- Next ranks: only families whose rank 1 is known or trainable now.
+        -- Next ranks: only families with a learned rank or whose first rank is trainable now.
         local first = list[1]
-        if first and (Known(first) or (first.level <= level and PrevKnown(family, list, 1))) then
+        if first and (top > 0 or (first.level <= level and PrevKnown(family, list, 1))) then
             for _, e in ipairs(list) do
                 if e.level > level then nextAll[#nextAll + 1] = { family = family, rank = e.rank, level = e.level } end
             end

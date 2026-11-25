@@ -374,6 +374,23 @@ GetSpellLevelLearned = nil
 function GetNumSpellTabs() return 0 end
 setFamilies()
 
+-- WoW Forever: a rank replaced by a higher one is no longer reported by IsPlayerSpell (in-game log, level 17)
+db.training.ROGUE = { captured = 1, families = {
+    ["Sinister Strike"] = { { rank = 1, spell = 1757, level = 6 }, { rank = 2, spell = 1758, level = 14 },
+        { rank = 3, spell = 1759, level = 22 } },
+    ["Backstab"] = { { rank = 1, spell = 53, level = 4 }, { rank = 2, spell = 2589, level = 12 }, { rank = 3, spell = 2590, level = 20 } },
+    ["Eviscerate"] = { { rank = 1, spell = 6760, level = 8 }, { rank = 2, spell = 6761, level = 16 } },
+} }
+level, known = 17, { [1758] = true, [2589] = true, [6760] = true }
+local rs = T.Recompute()
+check(#rs.trainable == 1 and rs.trainable[1].family == "Eviscerate" and rs.trainable[1].rank == 2,
+    "replaced lower ranks count as learned, not as ranks to train")
+level = 22
+local rs2 = T.Recompute()
+check(#rs2.trainable == 3, "every rank above the learned one is trainable once the level allows")
+level, known = 26, { [SS[1]] = true, [SS[2]] = true, [SS[3]] = true }
+setFamilies()
+
 inCombat = true
 T.dirty = false
 check(T.Recompute() == nil and T.dirty == true, "no recompute in combat")
