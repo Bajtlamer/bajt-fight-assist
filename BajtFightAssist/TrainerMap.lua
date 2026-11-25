@@ -80,6 +80,11 @@ local function NewProvider()
                 icon:Show()
             end
         end
+        local summary = "map icons: " .. n .. " on map " .. tostring(id)
+        if summary ~= self.lastSummary then
+            self.lastSummary = summary
+            BFA:Log("Train", summary)
+        end
     end
     function p:OnCanvasScaleChanged() self:RefreshAllData() end
     function p:OnMapChanged() self:RefreshAllData() end

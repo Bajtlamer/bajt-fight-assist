@@ -268,6 +268,28 @@ local function After(seconds, fn)
     if C_Timer and C_Timer.After then C_Timer.After(seconds, fn) else fn() end
 end
 
+-- WoW Forever fills the trainer list a moment after the window opens: retry an empty read while the window is open.
+local RETRIES = 3
+local trainerOpen = false
+local visit = 0
+
+local function TryCapture(attempt, myVisit)
+    if not trainerOpen or myVisit ~= visit then return end
+    local def = T.Def()
+    if not def then return end
+    local ok, reason = T.Capture(def.class)
+    if ok then
+        U.Update()
+        if BFA.TrainerMap then BFA.TrainerMap.Refresh() end
+    elseif reason == "empty" then
+        if attempt > RETRIES then
+            BFA:Log("Train", "trainer list still empty after " .. RETRIES .. " retries")
+        elseif C_Timer and C_Timer.After then
+            C_Timer.After(0.5 * attempt, function() TryCapture(attempt + 1, myVisit) end)
+        end
+    end
+end
+
 function U.OnEvent(event, arg1, arg2, arg3)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         if arg1 == "player" then T.OnCast(arg3) end
@@ -278,11 +300,11 @@ function U.OnEvent(event, arg1, arg2, arg3)
         T.OnCombatEnd(pendingLevel)
         if wasDirty then AfterRecompute() end
     elseif event == "TRAINER_SHOW" then
-        local def = T.Def()
-        if def and T.Capture(def.class) then
-            U.Update()
-            if BFA.TrainerMap then BFA.TrainerMap.Refresh() end
-        end
+        trainerOpen = true
+        visit = visit + 1
+        TryCapture(1, visit)
+    elseif event == "TRAINER_CLOSED" then
+        trainerOpen = false
     elseif event == "PLAYER_LEVEL_UP" then
         pendingLevel = tonumber(arg1) or ((UnitLevel("player") or 0) + 0)
         U.Update()
@@ -293,6 +315,7 @@ end
 
 local ev = CreateFrame("Frame")
 for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "TRAINER_SHOW",
+    "TRAINER_CLOSED",
     "PLAYER_LEVEL_UP", "SPELLS_CHANGED", "LEARNED_SPELL_IN_TAB", "ACTIONBAR_SLOT_CHANGED", "UPDATE_MACROS" }) do
     -- WoW Forever does not know every event (LEARNED_SPELL_IN_TAB raises); skip and log those.
     local ok = pcall(ev.RegisterEvent, ev, e)

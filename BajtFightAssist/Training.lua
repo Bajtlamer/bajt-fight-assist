@@ -73,10 +73,10 @@ end
 -- headers are restored afterwards. nil for a profession trainer, a weapon master (no ranked spells), an empty list,
 -- a failed read or a call made while a read is running.
 function T.ReadTrainer()
-    if reading then return nil end
+    if reading then return nil, "busy" end
     if IsTradeskillTrainer and IsTradeskillTrainer() then
         Log("trainer ignored: profession trainer")
-        return nil
+        return nil, "profession"
     end
     reading = true
     local saved, collapsed, expanded = {}, {}, false
@@ -86,7 +86,10 @@ function T.ReadTrainer()
             local v = GetTrainerServiceTypeFilter(f)
             saved[f] = (v == true or v == 1)
         end
+        local before = GetNumTrainerServices()
         for _, f in ipairs(FILTERS) do SetTrainerServiceTypeFilter(f, true) end
+        Log(string.format("trainer services: %s before filters, %s after", tostring(before),
+            tostring(GetNumTrainerServices())))
         local any = false
         for i = 1, GetNumTrainerServices() do
             local name, _, kind, isExpanded = GetTrainerServiceInfo(i)
@@ -127,18 +130,18 @@ function T.ReadTrainer()
     reading = false
     if not ok then
         Log("trainer read failed: " .. tostring(rows))
-        return nil
+        return nil, "failed"
     end
     if #rows == 0 then
-        Log("trainer ignored: no services")
-        return nil
+        Log("trainer list empty")
+        return nil, "empty"
     end
     -- A class trainer teaches ranked spells; a weapon master (same window) does not.
     local ranked = false
     for _, r in ipairs(rows) do if (T.ParseRank(r.rankText) or 0) >= 2 then ranked = true end end
     if not ranked then
         Log("trainer ignored: no ranked spells (weapon master or similar)")
-        return nil
+        return nil, "unranked"
     end
     return rows
 end
@@ -164,8 +167,8 @@ local function NpcID(guid)
 end
 
 function T.Capture(class)
-    local rows = T.ReadTrainer()
-    if not rows then return false end
+    local rows, reason = T.ReadTrainer()
+    if not rows then return false, reason end
     local families = T.BuildFamilies(rows)
     local withId = 0
     for _, r in ipairs(rows) do if r.spell then withId = withId + 1 end end

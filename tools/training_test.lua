@@ -493,6 +493,40 @@ resetTrainer()
 db.training.ROGUE = nil
 U.OnEvent("TRAINER_SHOW")
 check(db.training.ROGUE and db.training.ROGUE.families["Sinister Strike"] ~= nil, "trainer show captures the rank table")
+U.OnEvent("TRAINER_CLOSED")
+
+-- WoW Forever: the list is empty when the window opens and fills a moment later
+local timers = {}
+C_Timer = { After = function(sec, fn) timers[#timers + 1] = { sec = sec, fn = fn } end }
+local function runTimers()
+    local list = timers
+    timers = {}
+    for _, t in ipairs(list) do t.fn() end
+end
+resetTrainer()
+local fullList = services
+services = {}
+db.training.ROGUE = nil
+U.OnEvent("TRAINER_SHOW")
+check(db.training.ROGUE == nil and #timers == 1, "empty list: retry scheduled")
+check(logged("trainer services: 0 before filters, 0 after") >= 1, "service counts logged")
+services = fullList
+runTimers()
+check(db.training.ROGUE and db.training.ROGUE.families["Sinister Strike"] ~= nil and #timers == 0, "retry reads the filled list")
+U.OnEvent("TRAINER_CLOSED")
+-- still empty: at most 3 retries, none after the window closed
+services = {}
+db.training.ROGUE = nil
+U.OnEvent("TRAINER_SHOW")
+runTimers(); runTimers(); runTimers(); runTimers()
+check(db.training.ROGUE == nil and #timers == 0 and logged("trainer list still empty after 3 retries") == 1, "retries limited")
+U.OnEvent("TRAINER_SHOW")
+U.OnEvent("TRAINER_CLOSED")
+services = fullList
+runTimers()
+check(db.training.ROGUE == nil, "no retry after the window closed")
+C_Timer = nil
+resetTrainer()
 setReminderFixture()
 inCombat = true; U.OnEvent("PLAYER_LEVEL_UP"); inCombat = false
 check(T.dirty == true, "level up in combat postpones the recompute")
@@ -606,6 +640,7 @@ check(created[1].point and created[1].point[1] == "CENTER" and created[1].point[
     and created[1].point[5] == -800, "icon placed at the trainer position on the canvas")
 check(created[1].scale == 0.5, "icon keeps its size when the map is zoomed")
 check(created[1].scripts.OnEnter ~= nil, "icon has a tooltip")
+check(logged("map icons: 1 on map 1453") == 1, "icon count logged")
 fakeMap.GetMapID = function() return 1429 end
 savedProvider:RefreshAllData()
 check(#created == 1 and created[1].trainer.npc == 2 and created[1].point[4] == 1200, "frames reused on another map")
