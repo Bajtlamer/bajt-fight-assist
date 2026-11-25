@@ -108,6 +108,8 @@ function BFA.OnEvent(event, arg1)
         db.plate = db.plate or {}
         db.minimap = db.minimap or { hide = false, angle = 225 }
         db.indicators = db.indicators or {}
+        db.training = db.training or {}
+        db.trainers = db.trainers or {}
         BFA:FlushPreLog()
     elseif event == "PLAYER_LOGIN" then
         local db = BFA.db

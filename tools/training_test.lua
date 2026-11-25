@@ -55,5 +55,95 @@ local before = #said
 local okP, errP = pcall(SlashCmdList["BAJTFIGHTASSIST"], "probe")
 check(okP and #said - before == 12, "/bfa probe says one line per entry" .. (okP and "" or (": " .. tostring(errP))))
 
+---------------------------------------------------------------------------
+-- Task 2: reading the trainer
+---------------------------------------------------------------------------
+time = os.time
+check(T.ParseRank and T.ParseRank("Rank 3") == 3 and T.ParseRank("Rang 12") == 12 and T.ParseRank("") == nil
+    and T.ParseRank(nil) == nil, "rank parsing")
+local fam = T.BuildFamilies and T.BuildFamilies({
+    { name = "Sinister Strike", rankText = "Rank 2", level = 6, cost = 100, spell = 1757 },
+    { name = "Sinister Strike", rankText = "Rank 1", level = 1, cost = 10, spell = 1752 },
+    { name = "Sprint", rankText = "", level = 10, cost = 300, spell = 2983 } }) or {}
+check(fam["Sinister Strike"] and fam["Sinister Strike"][1].rank == 1 and fam["Sinister Strike"][2].spell == 1757,
+    "ranks sorted")
+check(fam["Sprint"] and fam["Sprint"][1].rank == 1, "rankless row is rank 1")
+
+-- Stubbed trainer window
+local filters
+local services
+local tradeskill = false
+local failRow = nil
+local onFilter = nil
+local function resetTrainer()
+    filters = { available = 1, unavailable = 0, used = 0 }
+    services = {
+        { name = "Combat", type = "header" },
+        { name = "Sinister Strike", rank = "Rank 2", type = "used", level = 6, cost = 100, spell = 1757 },
+        { name = "Sinister Strike", rank = "Rank 1", type = "used", level = 1, cost = 10, spell = 1752 },
+        { name = "Sprint", rank = "", type = "unavailable", level = 10, cost = 300, spell = 2983 },
+    }
+    tradeskill, failRow, onFilter = false, nil, nil
+end
+resetTrainer()
+function GetTrainerServiceTypeFilter(t) return filters[t] end
+function SetTrainerServiceTypeFilter(t, v)
+    filters[t] = v
+    if onFilter then onFilter() end
+end
+function GetNumTrainerServices() return #services end
+function GetTrainerServiceInfo(i)
+    if i == failRow then error("trainer read failed") end
+    local s = services[i]
+    return s.name, s.rank, s.type, true
+end
+function GetTrainerServiceLevelReq(i) return services[i].level end
+function GetTrainerServiceCost(i) return services[i].cost end
+function IsTradeskillTrainer() return tradeskill end
+function UnitGUID() return "Creature-0-1-2-3-918-0000" end
+function UnitName(unit) if unit == "npc" then return "Osborne" end return "Bajt" end
+function UnitFactionGroup() return "Alliance" end
+C_Map.GetBestMapForUnit = function() return 1453 end
+C_Map.GetPlayerMapPosition = function() return { GetXY = function() return 0.5, 0.6 end } end
+local tipIndex
+local baseCreateFrame = CreateFrame
+function CreateFrame(kind, ...)
+    if kind == "GameTooltip" then
+        return setmetatable({
+            SetOwner = function() end, ClearLines = function() end,
+            SetTrainerService = function(_, i) tipIndex = i end,
+            GetSpell = function() local s = services[tipIndex] return s.name, s.spell end,
+        }, mt)
+    end
+    return baseCreateFrame(kind, ...)
+end
+
+check(T.Capture and T.Capture("ROGUE") == true, "capture succeeds")
+local fams = db.training and db.training.ROGUE and db.training.ROGUE.families or {}
+check(fams["Sinister Strike"] and #fams["Sinister Strike"] == 2 and fams["Sprint"] ~= nil and fams["Combat"] == nil,
+    "capture stores families without headers")
+check(filters.available == 1 and filters.unavailable == 0 and filters.used == 0, "player filters restored")
+local tr = db.trainers and db.trainers.ROGUE and db.trainers.ROGUE[918]
+check(tr and tr.confirmed and tr.mapID == 1453 and tr.x == 0.5 and tr.y == 0.6 and tr.name == "Osborne"
+    and tr.faction == "Alliance", "trainer location confirmed")
+check(T.Families and T.Families("ROGUE") == db.training.ROGUE.families, "captured families returned")
+
+local captured = db.training.ROGUE.captured
+resetTrainer(); failRow = 3
+check(T.Capture("ROGUE") == false and filters.unavailable == 0 and filters.used == 0, "filters restored after an error")
+resetTrainer(); tradeskill = true
+check(T.Capture("ROGUE") == false, "profession trainer ignored")
+resetTrainer(); services = {}
+check(T.Capture("ROGUE") == false and db.training.ROGUE.captured == captured, "empty trainer ignored")
+resetTrainer()
+local nested
+onFilter = function() if nested == nil then nested = T.Capture("ROGUE") end end
+check(T.Capture("ROGUE") == true and nested == false, "nested capture refused, outer succeeds")
+resetTrainer()
+services[2].spell = "x"
+T.Capture("ROGUE")
+check(db.training.ROGUE.families["Sinister Strike"][2].spell == nil, "non-number spell id stored as nil")
+resetTrainer(); T.Capture("ROGUE")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")
