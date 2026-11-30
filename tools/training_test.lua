@@ -410,7 +410,7 @@ T.Recompute()
 -- Task 4: old rank floating text
 ---------------------------------------------------------------------------
 local now = 1000
-GetTime = function() now = now + 1 return now end
+GetTime = function() now = now + 5 return now end -- past the rank alert hold (4 s)
 local SECRET = {}
 function issecretvalue(v) return v == SECRET end
 local function floats(text)
@@ -429,6 +429,11 @@ known = { [SS[1]] = true, [SS[2]] = true, [SS[3]] = true, [SS[4]] = true, [SS[5]
     [6761] = true, [1776] = true, [1777] = true }
 T.Recompute()
 check(db.oldRankFloat == true, "old rank alert on by default")
+db.enabled = false
+local floatsOff, saidOff = floats("OLD RANK"), #said
+check(T.OnCast(SS[4]) == nil and floats("OLD RANK") == floatsOff and #said == saidOff and T.alerted ~= true,
+    "addon switched off: no rank alert and no chat line")
+db.enabled = true
 check(T.OnCast and T.OnCast(SS[4]) == "OLD RANK: Sinister Strike 4 (you know 5)", "alert text")
 check(floats("OLD RANK: Sinister Strike 4") == 1, "alert shown as floating text")
 check(T.OnCast(6760) == nil and logged("old rank cast Eviscerate 2/3") == 1, "second alert in the same fight suppressed, logged")
@@ -670,14 +675,26 @@ check(T.result.level == 28 and sayCount() == saidBefore + 2, "level up uses the 
 level = 28
 
 -- Review fixes: an alert swallowed by the floating text throttle does not count as shown
-local frozen = now
+local frozen = now + 10 -- after any earlier rank alert hold
 GetTime = function() return frozen end
 T.OnCombatEnd()
 BFA.UI.FloatText("IN RANGE", BFA.COLORS.ok)
 check(T.OnCast(2098) == nil and T.alerted ~= true, "throttled alert not marked as shown")
 frozen = frozen + 1
 check(T.OnCast(2098) ~= nil and T.alerted == true, "next old rank cast shows it")
-GetTime = function() now = now + 1 return now end
+-- The rank alert stays 4 s and is not replaced by a range float meanwhile; it is also said in chat
+local saidAlert = #said
+frozen = frozen + 10; T.OnCombatEnd()
+check(T.OnCast(2098) ~= nil, "rank alert shown")
+check(said[#said] and said[#said]:find("Old rank cast: Eviscerate Rank 1, you know Rank 2", 1, true) ~= nil
+    and #said == saidAlert + 1, "rank alert said in chat once")
+frozen = frozen + 2
+check(BFA.UI.FloatText("IN RANGE", BFA.COLORS.ok) == false, "range float does not replace the rank alert")
+frozen = frozen + 3
+check(BFA.UI.FloatText("IN RANGE", BFA.COLORS.ok) == true, "range float again after the alert")
+check(T.OnCast(2098) == nil and #said == saidAlert + 1, "no second chat line in the same fight")
+GetTime = function() now = now + 5 return now end -- past the rank alert hold (4 s)
+now = frozen
 
 -- Review fixes: recompute logs only when the result changes
 local recomputeLines = logged("recompute level")
@@ -820,6 +837,23 @@ check(#created == 1 and created[1].shown == false, "no trainer on the map: icons
 CreateFrame = saveCF
 local tocText = io.open(root .. "/BajtFightAssist/BajtFightAssist.toc"):read("*a")
 check(not tocText:find("TrainerMap.xml", 1, true), "no XML pin template in the TOC")
+
+-- Fight elements hide while the world map is open (they are HIGH strata and showed through the map)
+local root = BFA.UI.root
+local rootShown = true
+root.Hide = function() rootShown = false end
+root.Show = function() rootShown = true end
+root.IsShown = function() return rootShown end
+local hooks = {}
+WorldMapFrame = { HookScript = function(_, name, fn) hooks[name] = fn end, IsShown = function() return false end }
+BFA.UI.HookWorldMap()
+check(hooks.OnShow and hooks.OnHide and rootShown, "world map hooked, elements shown while the map is closed")
+hooks.OnShow()
+check(rootShown == false, "map open: badges, rows and floating text hidden")
+check(BFA.UI.FloatText("NEW RANK: Kick 2 at the trainer", BFA.COLORS.warn) == false, "no floating text behind the map")
+hooks.OnHide()
+check(rootShown == true, "map closed: elements back")
+WorldMapFrame = nil
 
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (training)")

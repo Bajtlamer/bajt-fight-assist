@@ -233,6 +233,13 @@ function U.Refresh()
     local entries = {}
     local captured = T.Def() and BFA.db.training[T.Def().class]
     frame.title:SetText(string.format("Training (%s, level %s)", tostring(class), tostring(UnitLevel("player"))))
+    if T.Def() then
+        -- The rank warning switch, also here so it is found next to the ranks it warns about.
+        entries[#entries + 1] = { text = "Spell rank warning in fights (floating text and chat)", gap = 4,
+            box = { checked = BFA.db.oldRankFloat == true, onClick = function(self)
+                BFA.Config.SetFlag("oldRankFloat", self:GetChecked() and true or false)
+            end } }
+    end
     if not T.Def() then
         entries[#entries + 1] = { text = "Your class module has no training data yet.", color = GREY }
     elseif not r then

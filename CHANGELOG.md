@@ -1,5 +1,13 @@
 # Changelog
 
+## Core 0.5.1
+
+- Range badges, indicator rows and floating text no longer show through the world map; they hide while the map is open.
+- The spell rank warning stays on screen longer (4 seconds) and is not replaced by range texts meanwhile; the same information is printed once in chat.
+- The spell rank warning stays silent when the addon is switched off.
+- Clearer name for its switch ("Spell rank warning in fights"), also at the top of the Training window.
+- Settings window is wider, so the right column labels fit; Test closes it so the test texts are not hidden behind it.
+
 ## Core 0.5.0, Rogue 0.4.0
 
 Core 0.5.0

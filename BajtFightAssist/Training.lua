@@ -472,8 +472,11 @@ end
 -- whose next rank waits at the trainer says that.
 ---------------------------------------------------------------------------
 local unreadableLogged = false
+local ALERT_TIME = 4 -- seconds the rank alert stays on screen
 
 function T.OnCast(spellID)
+    -- Addon switched off: no alert, no chat line, nothing logged.
+    if not BFA.db.enabled then return nil end
     if (issecretvalue and issecretvalue(spellID)) or type(spellID) ~= "number" then
         if not unreadableLogged then
             unreadableLogged = true
@@ -484,24 +487,29 @@ function T.OnCast(spellID)
     local b = T.byspell and T.byspell[spellID]
     local top = b and T.knownRank and T.knownRank[b.family]
     if not b or not top or T.IsIgnored(b.family) then return nil end
-    local text, line
+    local text, line, chat
     if b.rank < top then
         text = string.format("OLD RANK: %s %d (you know %d)", b.family, b.rank, top)
+        chat = string.format("Old rank cast: %s Rank %d, you know Rank %d. Put the new rank on your action bar.", b.family,
+            b.rank, top)
         line = string.format("old rank cast %s %d/%d", b.family, b.rank, top)
     else
         local new = T.trainableRank and T.trainableRank[b.family]
         if not new then return nil end
         text = string.format("NEW RANK: %s %d at the trainer", b.family, new)
+        chat = string.format("New rank waiting at the trainer: %s Rank %d. /bfa train", b.family, new)
         line = string.format("new rank waiting %s %d (cast %d)", b.family, new, b.rank)
     end
     local shown = false
     if not T.alerted and BFA.db.oldRankFloat and BFA.UI and BFA.UI.FloatText then
-        shown = BFA.UI.FloatText(text, BFA.COLORS.warn) == true
+        shown = BFA.UI.FloatText(text, BFA.COLORS.warn, ALERT_TIME) == true
     end
     Log(string.format("%s combat=%s shown=%s", line, tostring(UnitAffectingCombat("player") and true or false),
         tostring(shown)))
     if not shown then return nil end
     T.alerted = true
+    -- The same text in chat, so it can be read after the float is gone.
+    BFA:Say(chat)
     return text
 end
 
