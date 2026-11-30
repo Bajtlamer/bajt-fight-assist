@@ -16,8 +16,8 @@
 - No bundled libraries.
 - Every client call that can fail runs in `pcall`; failures go to `BFA:Log("Train", ...)`, never to a Lua error.
 - Nothing in the training feature updates on screen during combat, except the old rank floating text.
-- Old rank floating text: at most one per fight, whatever the spell; text `OLD RANK: <family> <castRank> (you know <knownRank>)`.
-- Chat reminder text: `<n> new rank(s) to train (<cost>), <m> old rank(s) on your action bars. /bfa train`, only when n + m > 0, once per login and once per level gained. Parts with zero count are left out.
+- Old rank floating text: at most one per fight, whatever the spell; text `OLD RANK: <family> <castRank> (you know <knownRank>)`, or `NEW RANK: <family> <trainableRank> at the trainer` when the top known rank is cast and the next one is trainable.
+- Chat reminder: a short table (header line per list, one row per spell with rank, level and cost, at most eight rows, closing line `Details and Find trainer: /bfa train`), only when n + m > 0, once per login and once per level gained. Parts with zero count are left out.
 - Unknown is hidden: no counts and no minimap number before the first capture; no alert when the cast spell ID is a secret value.
 - Style: no em dashes and no icons or emoji in any text or doc (owner's rule).
 - Versions at release: Core `0.5.0`, Rogue `0.4.0`.

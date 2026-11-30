@@ -147,7 +147,7 @@ local function Build()
         function(v) C.SetFlag("inBattleground", v) end)
     CheckBox(f, "Minimap button", x + 190, y, function() return not db.minimap.hide end,
         function(v) C.SetMinimapShown(v) end); y = y - 26
-    CheckBox(f, "Floating text on old spell rank", x, y, function() return db.oldRankFloat end,
+    CheckBox(f, "Floating text on old or untrained spell rank", x, y, function() return db.oldRankFloat end,
         function(v) C.SetFlag("oldRankFloat", v) end); y = y - 34
 
     Label(f, "Range badge", x, y, "GameFontNormal"); y = y - 22

@@ -27,6 +27,10 @@ end
 
 local function Plural(n, one, many) return n .. " " .. (n == 1 and one or many) end
 
+-- Chat reminder: at most ROWS spells per list, spell names in gold.
+local ROWS = 8
+local NAME_COLOR = "|cffffd100"
+
 local function Zone(mapID)
     local info = C_Map and C_Map.GetMapInfo and C_Map.GetMapInfo(mapID)
     return info and info.name or ("map " .. tostring(mapID))
@@ -88,17 +92,34 @@ function U.Remind(reason)
         return nil
     end
     remindedLevel = r.level
-    local parts = {}
+    if #r.trainable + #r.stale == 0 then return nil end
+    local lines = {}
+    local function Rows(list, fmt)
+        for i, e in ipairs(list) do
+            if i > ROWS then
+                lines[#lines + 1] = "    and " .. (#list - ROWS) .. " more, see /bfa train"
+                break
+            end
+            lines[#lines + 1] = fmt(e)
+        end
+    end
     if #r.trainable > 0 then
-        parts[#parts + 1] = Plural(#r.trainable, "new rank", "new ranks") .. " to train (" .. U.Money(r.cost) .. ")"
+        lines[#lines + 1] = Plural(#r.trainable, "new rank", "new ranks") .. " to train, total " .. U.Money(r.cost) .. ":"
+        Rows(r.trainable, function(e)
+            return string.format("    %s%s|r  Rank %d  (level %d)  %s", NAME_COLOR, e.family, e.rank, e.level, U.Money(e.cost))
+        end)
     end
     if #r.stale > 0 then
-        parts[#parts + 1] = Plural(#r.stale, "old rank", "old ranks") .. " on your action bars"
+        lines[#lines + 1] = Plural(#r.stale, "old rank", "old ranks") .. " on your action bars:"
+        Rows(r.stale, function(e)
+            return string.format("    %s%s|r  bar has Rank %d, you know Rank %d", NAME_COLOR, e.family, e.barRank, e.knownRank)
+        end)
     end
-    if #parts == 0 then return nil end
-    local line = table.concat(parts, ", ") .. ". /bfa train"
-    BFA:Say(line)
-    return line
+    lines[#lines + 1] = "Details and Find trainer: /bfa train"
+    BFA:Say(lines[1])
+    for i = 2, #lines do DEFAULT_CHAT_FRAME:AddMessage(lines[i]) end
+    BFA:Log("SAY", table.concat(lines, " | ", 2))
+    return table.concat(lines, "\n")
 end
 
 ---------------------------------------------------------------------------
@@ -136,6 +157,8 @@ local function Build()
     find:SetSize(120, 22)
     find:SetText("Find trainer")
     find:SetScript("OnClick", function()
+        -- The window would cover the trainer icon on the map.
+        f:Hide()
         if BFA.TrainerMap then BFA.TrainerMap.Go() else BFA:Say("Trainer map is not available.") end
     end)
     f.find = find

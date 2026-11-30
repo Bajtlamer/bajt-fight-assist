@@ -6,7 +6,7 @@ Core addon plus small class modules that show fight-relevant state next to your 
 - `BajtFightAssist_Hunter`: Hunter module (ranged attack range, ammo, Hunter's Mark, aspect, pet).
 - `BajtFightAssist_Rogue`: Rogue module (THROW IN RANGE, poison timers, Backstab readiness, combo points).
 
-Training (Core, for class modules with a `training` table, Rogue so far): `/bfa train` window, chat reminder and minimap number for spell ranks to train and old ranks on the action bars, old rank floating text once per fight (`/bfa oldrank on|off`), nearest trainer waypoint and world map icons. `/bfa probe` lists which client functions are available. Design: `docs/plan-trainer-ranks.md`.
+Training (Core, for class modules with a `training` table, Rogue so far): `/bfa train` window, chat reminder and minimap number for spell ranks to train and old ranks on the action bars, old rank or new rank waiting at the trainer floating text once per fight (`/bfa oldrank on|off`), Find trainer opens the world map on the nearest trainer able to teach your waiting ranks (blinking red ring), trainer icons on the world map. `/bfa probe` lists which client functions are available. Design: `docs/plan-trainer-ranks.md`.
 
 Rules: show only what is known to be true and current (unknown is hidden), and write all diagnostic data to the log in SavedVariables.
 

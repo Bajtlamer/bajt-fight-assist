@@ -172,6 +172,7 @@ check(filters.available == true and filters.unavailable == false and filters.use
 local tr = db.trainers and db.trainers.ROGUE and db.trainers.ROGUE[918]
 check(tr and tr.confirmed and tr.mapID == 1453 and tr.x == 0.5 and tr.y == 0.6 and tr.name == "Osborne"
     and tr.faction == "Alliance", "trainer location confirmed")
+check(tr and tr.teachesTo == 10, "trainer remembers the highest learn level it teaches")
 check(T.Families and T.Families("ROGUE") == db.training.ROGUE.families, "captured families returned")
 
 local captured = db.training.ROGUE.captured
@@ -436,7 +437,7 @@ check(T.OnCast(SS[4]) ~= nil, "alert again after the fight")
 T.OnCombatStart()
 check(T.OnCast(SS[4]) ~= nil, "a new fight starts a new period")
 T.OnCombatEnd()
-check(T.OnCast(SS[5]) == nil, "highest rank never alerts")
+check(T.OnCast(SS[5]) == nil, "highest rank never alerts when nothing waits at the trainer")
 check(T.OnCast(999999) == nil, "unknown spell never alerts")
 T.SetIgnored("Sinister Strike", true); T.OnCombatEnd()
 check(T.OnCast(SS[4]) == nil, "ignored family silent")
@@ -450,6 +451,15 @@ db.floatingText = false; db.oldRankFloat = true; T.OnCombatEnd()
 check(T.OnCast(1776) == "OLD RANK: Gouge 1 (you know 2)" and floats("OLD RANK: Gouge 1") == 1,
     "independent of the range floating text setting")
 db.floatingText = true
+-- New rank waiting at the trainer: casting the known top rank says so, once per fight shared with the old rank alert
+known[1777] = nil; T.Recompute(); T.OnCombatEnd()
+check(T.OnCast(1776) == "NEW RANK: Gouge 2 at the trainer" and floats("NEW RANK: Gouge 2") == 1, "new rank alert text")
+check(T.OnCast(SS[4]) == nil and logged("old rank cast Sinister Strike 4/5") > 0, "one alert per fight across both kinds")
+T.OnCombatEnd()
+check(T.OnCast(SS[5]) == nil and T.OnCast(2098) ~= nil, "top rank without a waiting rank silent, old rank alerts")
+T.OnCombatEnd(); T.SetIgnored("Gouge", true)
+check(T.OnCast(1776) == nil, "ignored family: no new rank alert")
+T.SetIgnored("Gouge", false); known[1777] = true; T.Recompute(); T.OnCombatEnd()
 inCombat = true; T.dirty = true; T.Recompute(); inCombat = false
 T.OnCombatEnd()
 check(T.dirty == false, "combat end runs the postponed recompute")
@@ -540,9 +550,16 @@ end
 setReminderFixture()
 local okUp = pcall(function() U.Update() end)
 check(okUp and BFA.Minimap.count == 3, "minimap count is ranks to train plus old ranks")
-check(U.Remind and U.Remind("login") == "2 new ranks to train (1s 40c), 1 old rank on your action bars. /bfa train",
-    "login line")
-check(said[#said]:find("2 new ranks to train", 1, true) ~= nil, "login line said in chat")
+local saidLogin = #said
+check(U.Remind and U.Remind("login") == table.concat({
+    "2 new ranks to train, total 1s 40c:",
+    "    |cffffd100Gouge|r  Rank 2  (level 20)  60c",
+    "    |cffffd100Kick|r  Rank 2  (level 20)  80c",
+    "1 old rank on your action bars:",
+    "    |cffffd100Eviscerate|r  bar has Rank 1, you know Rank 2",
+    "Details and Find trainer: /bfa train" }, "\n"), "login reminder as a table")
+check(#said == saidLogin + 6 and said[saidLogin + 1]:find("^|cff66ccffBajtFightAssist:|r 2 new ranks to train") ~= nil
+    and said[saidLogin + 2] == "    |cffffd100Gouge|r  Rank 2  (level 20)  60c", "one chat line per row, prefix on the first")
 check(U.Remind("login") == nil, "only once per login")
 level = 27; U.Update()
 check(U.Remind("level") ~= nil and U.Remind("level") == nil, "once per level")
@@ -550,7 +567,19 @@ known[1777], known[1767] = true, true; bars = {}
 level = 28; U.Update()
 check(U.Remind("level") == nil and BFA.Minimap.count == 0, "no line and no number when counts are zero")
 bars = { [1] = { "spell", 1776 } }; level = 29; U.Update()
-check(U.Remind("level") == "1 old rank on your action bars. /bfa train", "zero parts left out")
+check(U.Remind("level") == "1 old rank on your action bars:\n    |cffffd100Gouge|r  bar has Rank 1, you know Rank 2\n"
+    .. "Details and Find trainer: /bfa train", "zero parts left out")
+-- Long lists show the first eight and count the rest
+setReminderFixture(); bars = {}
+for i = 1, 8 do
+    db.training.ROGUE.families["Spell" .. i] = { { rank = 1, spell = 9000 + i, level = 1 }, { rank = 2, spell = 9100 + i, level = 2 } }
+    known[9000 + i] = true
+end
+level = 30; U.Update()
+local long = U.Remind("level") or ""
+check(long:find("^10 new ranks to train") ~= nil and long:find("Spell8", 1, true) ~= nil
+    and long:find("Gouge", 1, true) == nil and long:find("\n    and 2 more, see /bfa train\n", 1, true) ~= nil,
+    "list capped at eight rows")
 bars = {}
 db.training.ROGUE = nil
 U.ResetReminders()
@@ -622,17 +651,22 @@ check(T.dirty == false and BFA.Minimap.count == 3, "combat end recomputes and up
 -- Review fixes: level up in combat reminds after the fight, for the new level
 setReminderFixture(); known[1777] = nil; U.Update()
 U.ResetReminders(); U.Remind("login")
-local saidBefore = #said
+local function sayCount()
+    local n = 0
+    for _, m in ipairs(said) do if m:find("BajtFightAssist:", 1, true) then n = n + 1 end end
+    return n
+end
+local saidBefore = sayCount()
 inCombat = true; U.OnEvent("PLAYER_LEVEL_UP", 27); inCombat = false
-check(#said == saidBefore, "no reminder during combat")
+check(sayCount() == saidBefore, "no reminder during combat")
 U.OnEvent("PLAYER_REGEN_ENABLED")
-check(#said == saidBefore + 1 and T.result.level == 27, "reminder after the fight for the new level")
+check(sayCount() == saidBefore + 1 and T.result.level == 27, "reminder after the fight for the new level")
 U.OnEvent("PLAYER_REGEN_ENABLED")
-check(#said == saidBefore + 1, "reminder not repeated")
+check(sayCount() == saidBefore + 1, "reminder not repeated")
 -- UnitLevel still returns the old level while PLAYER_LEVEL_UP is handled
 level = 27
 U.OnEvent("PLAYER_LEVEL_UP", 28)
-check(T.result.level == 28 and #said == saidBefore + 2, "level up uses the event's new level")
+check(T.result.level == 28 and sayCount() == saidBefore + 2, "level up uses the event's new level")
 level = 28
 
 -- Review fixes: an alert swallowed by the floating text throttle does not count as shown
@@ -676,13 +710,46 @@ WorldMapFrame = { AddDataProvider = function(_, p) provider = p end }
 C_XMLUtil = { GetTemplateInfo = function() return nil end }
 P.Setup()
 check(provider ~= nil and P.providerAdded == true, "data provider added without any pin template")
-check(P.Go() == "Waypoint set: A1, Stormwind City (not confirmed yet)" and wp and wp.uiMapID == 1453 and tracked == true,
-    "waypoint set on the nearest trainer")
-C_Map.CanSetUserWaypointOnMap = function() return false end
-check(P.Go():find("^Marked on the world map") ~= nil, "map refusing a waypoint: map pins only")
-C_Map.CanSetUserWaypointOnMap = function() return true end
-C_Map.SetUserWaypoint = nil
-check(P.Go() == "Marked on the world map: A1, Stormwind City (not confirmed yet)", "fallback to map pins")
+check(P.Go() == "Marked on the world map: A1, Stormwind City (not confirmed yet)" and wp == nil and tracked == nil,
+    "no game waypoint: its pin would cover the trainer icon")
+-- An old waypoint on a trainer (set by earlier versions) is cleared; the player's own waypoint elsewhere is kept
+local cleared = 0
+C_Map.HasUserWaypoint = function() return true end
+C_Map.ClearUserWaypoint = function() cleared = cleared + 1 end
+C_Map.GetUserWaypoint = function() return { uiMapID = 1453, position = { x = 0.5, y = 0.5 } } end
+P.Go()
+check(cleared == 1, "old trainer waypoint cleared")
+C_Map.GetUserWaypoint = function() return { uiMapID = 1453, position = { x = 0.2, y = 0.3 } } end
+P.Go()
+check(cleared == 1, "player's own waypoint kept")
+C_Map.HasUserWaypoint, C_Map.GetUserWaypoint, C_Map.ClearUserWaypoint = nil, nil, nil
+-- Find trainer opens the world map on the trainer's zone, not during combat
+local mapShown, mapID, panel = false, nil, 0
+WorldMapFrame.IsShown = function() return mapShown end
+WorldMapFrame.SetMapID = function(_, id) mapID = id end
+ShowUIPanel = function() panel = panel + 1; mapShown = true end
+P.Go()
+check(panel == 1 and mapID == 1453 and P.target == 1, "map opened on the trainer's zone, trainer marked")
+P.Go()
+check(panel == 1, "map already open: not opened again")
+mapShown, mapID = false, nil
+InCombatLockdown = function() return true end
+P.Go()
+check(panel == 1 and mapID == nil, "no map during combat")
+InCombatLockdown = function() return false end
+-- Only trainers able to teach the waiting ranks: a closer trainer whose list ends below the needed level is skipped
+T.result = { trainable = { { family = "Gouge", rank = 3, level = 32 } } }
+db.trainers.ROGUE[1] = { npc = 1, name = "A1", faction = "Alliance", mapID = 1453, x = 0.5, y = 0.5, teachesTo = 20 }
+db.trainers.ROGUE[2] = { npc = 2, name = "A2", faction = "Alliance", mapID = 1453, x = 0.9, y = 0.9, teachesTo = 60 }
+check(T.NeedLevel() == 32 and T.Nearest().npc == 2, "nearest trainer that teaches the waiting ranks")
+db.trainers.ROGUE[2].teachesTo = 30
+check(T.Nearest().npc == 3, "a trainer never visited counts as able")
+db.trainers.ROGUE[3] = { npc = 3, name = "A3", faction = "Alliance", mapID = 1457, x = 0.5, y = 0.5, teachesTo = 30 }
+check(T.Nearest().npc == 1, "no trainer able: nearest of all")
+T.result = { trainable = {} }
+check(T.NeedLevel() == nil and T.Nearest().npc == 1, "nothing waiting: nearest of all")
+db.trainers.ROGUE = {}
+mapShown = false
 local savedProvider = provider
 WorldMapFrame = nil
 P.providerAdded = false
@@ -703,7 +770,12 @@ function CreateFrame(kind, name, parent, ...)
         f.SetScale = function(self, v) self.scale = v end
         f.SetFrameStrata = function() end
         f.SetFrameLevel = function() end
-        f.CreateTexture = function() return stub() end
+        f.CreateTexture = function()
+            local tex = stub()
+            tex.Show = function(self) self.shown = true end
+            tex.Hide = function(self) self.shown = false end
+            return tex
+        end
         f.SetScript = function(self, n, fn) self.scripts[n] = fn end
         f.Show = function(self) self.shown = true end
         f.Hide = function(self) self.shown = false end
@@ -726,6 +798,18 @@ check(created[1].point and created[1].point[1] == "CENTER" and created[1].point[
     and created[1].point[5] == -800, "icon placed at the trainer position on the canvas")
 check(created[1].scale == 0.5, "icon keeps its size when the map is zoomed")
 check(created[1].scripts.OnEnter ~= nil, "icon has a tooltip")
+P.target = nil; savedProvider:RefreshAllData()
+check(created[1].ring and created[1].ring.shown == false, "no red ring on other trainers")
+P.target = 1; savedProvider:RefreshAllData()
+check(created[1].ring.shown == true, "red ring around the picked trainer's icon")
+check(created[1].scripts.OnUpdate ~= nil, "ring blinks while shown")
+created[1].ring.Pulse(nil, 0.6)
+local low = created[1].ring.alpha
+created[1].ring.Pulse(nil, 0.6)
+check(low and low < 0.5 and created[1].ring.alpha > 0.95, "blink swings the ring's alpha")
+P.target = nil; savedProvider:RefreshAllData()
+check(created[1].scripts.OnUpdate == nil, "no blinking work when the ring is hidden")
+P.target = nil
 check(logged("map icons: 1 on map 1453") == 1, "icon count logged")
 fakeMap.GetMapID = function() return 1429 end
 savedProvider:RefreshAllData()

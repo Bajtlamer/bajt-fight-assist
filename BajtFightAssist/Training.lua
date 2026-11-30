@@ -231,10 +231,13 @@ function T.Capture(class)
     local name = UnitName("npc")
     local okPos, map, x, y = pcall(PlayerPosition)
     if not okPos then map, x, y = nil, nil, nil end
+    -- The highest learn level in this trainer's list: Find trainer skips trainers that cannot teach a waiting rank.
+    local teachesTo = 0
+    for _, r in ipairs(rows) do if r.level > teachesTo then teachesTo = r.level end end
     if npc and map and x and y then
         BFA.db.trainers[class] = BFA.db.trainers[class] or {}
         BFA.db.trainers[class][npc] = { npc = npc, name = name, faction = UnitFactionGroup("player"), mapID = map,
-            x = x, y = y, confirmed = true, seen = time() }
+            x = x, y = y, confirmed = true, seen = time(), teachesTo = teachesTo }
     end
     Log(string.format("capture %s: %d rows, %d with spell id, trainer %s (%s) map %s %s,%s", class, #rows, withId,
         tostring(name), tostring(npc), tostring(map), tostring(x), tostring(y)))
@@ -404,7 +407,7 @@ function T.Recompute(newLevel)
     if not ok then Log("spellbook fill failed: " .. tostring(err)) end
     local level = math.max(UnitLevel("player") or 1, newLevel or 0)
     local result = { class = class, level = level, trainable = {}, stale = {}, nextRanks = {}, cost = 0 }
-    local byspell, knownRank, nextAll = {}, {}, {}
+    local byspell, knownRank, nextAll, trainableRank = {}, {}, {}, {}
     for family, list in pairs(families) do
         -- Highest learned rank. Lower ranks count as learned too: a rank replaced by a higher one is no longer
         -- reported by IsPlayerSpell (WoW Forever).
@@ -419,6 +422,7 @@ function T.Recompute(newLevel)
             if e.rank > top and reachable and e.level <= level then
                 result.trainable[#result.trainable + 1] = { family = family, rank = e.rank, level = e.level, cost = e.cost }
                 result.cost = result.cost + (e.cost or 0)
+                if not trainableRank[family] or e.rank > trainableRank[family] then trainableRank[family] = e.rank end
             end
         end
         knownRank[family] = top
@@ -435,6 +439,7 @@ function T.Recompute(newLevel)
     for i = 1, math.min(NEXT_RANKS, #nextAll) do result.nextRanks[i] = nextAll[i] end
     T.byspell = byspell
     T.knownRank = knownRank
+    T.trainableRank = trainableRank
     local okBar, spells = pcall(BarSpells)
     if not okBar then
         Log("action bar scan failed: " .. tostring(spells))
@@ -463,7 +468,8 @@ function T.Recompute(newLevel)
 end
 
 ---------------------------------------------------------------------------
--- Old rank alert: at most one floating text per fight, whatever the spell
+-- Rank alert: at most one floating text per fight, whatever the spell. An old rank cast says so; a cast of a spell
+-- whose next rank waits at the trainer says that.
 ---------------------------------------------------------------------------
 local unreadableLogged = false
 
@@ -477,14 +483,23 @@ function T.OnCast(spellID)
     end
     local b = T.byspell and T.byspell[spellID]
     local top = b and T.knownRank and T.knownRank[b.family]
-    if not b or not top or b.rank >= top or T.IsIgnored(b.family) then return nil end
-    local text = string.format("OLD RANK: %s %d (you know %d)", b.family, b.rank, top)
+    if not b or not top or T.IsIgnored(b.family) then return nil end
+    local text, line
+    if b.rank < top then
+        text = string.format("OLD RANK: %s %d (you know %d)", b.family, b.rank, top)
+        line = string.format("old rank cast %s %d/%d", b.family, b.rank, top)
+    else
+        local new = T.trainableRank and T.trainableRank[b.family]
+        if not new then return nil end
+        text = string.format("NEW RANK: %s %d at the trainer", b.family, new)
+        line = string.format("new rank waiting %s %d (cast %d)", b.family, new, b.rank)
+    end
     local shown = false
     if not T.alerted and BFA.db.oldRankFloat and BFA.UI and BFA.UI.FloatText then
         shown = BFA.UI.FloatText(text, BFA.COLORS.warn) == true
     end
-    Log(string.format("old rank cast %s %d/%d combat=%s shown=%s", b.family, b.rank, top,
-        tostring(UnitAffectingCombat("player") and true or false), tostring(shown)))
+    Log(string.format("%s combat=%s shown=%s", line, tostring(UnitAffectingCombat("player") and true or false),
+        tostring(shown)))
     if not shown then return nil end
     T.alerted = true
     return text
@@ -554,10 +569,32 @@ local function Fallback(list)
     return best or list[1]
 end
 
+-- The learn level a trainer must reach to teach every rank waiting now, nil when nothing waits.
+function T.NeedLevel()
+    local need
+    for _, e in ipairs(T.result and T.result.trainable or {}) do
+        if not need or e.level > need then need = e.level end
+    end
+    return need
+end
+
+-- Trainers able to teach the waiting ranks: those whose list is unknown (never visited) count as able. When none is
+-- able, all of them are returned.
+function T.Eligible(list, need)
+    if not need then return list end
+    local out = {}
+    for _, e in ipairs(list) do
+        if not e.teachesTo or e.teachesTo >= need then out[#out + 1] = e end
+    end
+    if #out == 0 then return list end
+    return out
+end
+
 -- Returns trainer, yards, where: "here" (same continent), "map" (same map, no world positions),
 -- "other" (no comparable trainer, picked by the fallback rule), "unknown" (player position unknown).
+-- Only trainers able to teach the ranks waiting now take part (T.Eligible).
 function T.Nearest()
-    local list = T.Trainers()
+    local list = T.Eligible(T.Trainers(), T.NeedLevel())
     if #list == 0 then return nil, nil, "unknown" end
     local map = C_Map.GetBestMapForUnit("player")
     local pos = map and C_Map.GetPlayerMapPosition(map, "player")

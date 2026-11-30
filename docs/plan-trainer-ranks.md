@@ -98,11 +98,18 @@ Recompute (out of combat only; if in combat, mark dirty and recompute on `PLAYER
 
 ### Chat reminder
 
-One line when the counts are first computed after login, and one line on each level up, only when the total is above zero:
+A short table when the counts are first computed after login, and again on each level up, only when the total is above zero. One chat line per row, the addon prefix only on the first, spell names in gold:
 
 ```
-BajtFightAssist: 2 new ranks to train (1 s 40 c), 1 old rank on your action bars. /bfa train
+BajtFightAssist: 2 new ranks to train, total 1 s 40 c:
+    Gouge  Rank 2  (level 20)  60 c
+    Kick  Rank 2  (level 20)  80 c
+1 old rank on your action bars:
+    Eviscerate  bar has Rank 1, you know Rank 2
+Details and Find trainer: /bfa train
 ```
+
+At most eight rows per list, then "and N more, see /bfa train".
 
 ### Minimap button
 
@@ -137,18 +144,28 @@ When the player casts an older rank than the highest rank they know of that fami
 OLD RANK: Sinister Strike 4 (you know 5)
 ```
 
+When the player casts the highest rank they know and the next rank of that family is trainable now, it shows instead:
+
+```
+NEW RANK: Sinister Strike 6 at the trainer
+```
+
+Both kinds share the one alert per fight below.
+
 - Source: `UNIT_SPELLCAST_SUCCEEDED` for unit `player`, spell ID from the event. The lookup uses a spell ID to family and rank index prepared at the last recompute, so no spellbook calls run in combat.
 - Shown also during combat. **At most one alert per fight**, whatever the spell: the first old rank cast in a fight shows the text, every later old rank cast in that fight stays quiet (still logged). The flag is cleared on `PLAYER_REGEN_ENABLED`. Out of combat the same rule applies, with the period running until the next fight starts.
 - Families marked "keep low rank" never trigger it.
 - If the event's spell ID is a secret value (`issecretvalue`) or not a number, nothing is shown and the case is logged once per fight. Unknown stays hidden.
-- Own setting `oldRankFloat`, default on, with a checkbox in the settings window ("Floating text on old spell rank") and `/bfa oldrank on|off`. Independent of the existing `floatingText` setting.
+- Own setting `oldRankFloat`, default on, with a checkbox in the settings window ("Floating text on old or untrained spell rank") and `/bfa oldrank on|off`. Independent of the existing `floatingText` setting.
 - Every trigger is logged (tag `Train`): family, cast rank, known rank, in combat or not.
 
 ### Find trainer and map
 
-- **Nearest**: among trainers of the player's class and faction, convert each to world position with `C_Map.GetWorldPosFromMapPos`; pick the closest on the player's continent. Confirmed and unconfirmed trainers both count; unconfirmed ones are labelled.
+- **Able to teach**: each trainer the player opens stores `teachesTo`, the highest learn level in its list. Only trainers whose `teachesTo` reaches the highest learn level of the ranks waiting now take part; a trainer never visited counts as able. When no trainer is able, all of them take part.
+- **Nearest**: among those trainers of the player's class and faction, convert each to world position with `C_Map.GetWorldPosFromMapPos`; pick the closest on the player's continent. Confirmed and unconfirmed trainers both count; unconfirmed ones are labelled.
 - **No trainer on the player's continent** (builder's call, approved with this document): distances across continents cannot be compared, so no distance is shown. Pick in this order: the most recently confirmed trainer, otherwise the first entry in the module's seed list for the player's faction (the module lists capital city trainers first). The window says "on another continent: <name>, <zone>".
-- **Waypoint**: `C_Map.SetUserWaypoint(UiMapPoint.CreateFromCoordinates(mapID, x, y))` and `C_SuperTrack.SetSuperTrackedUserWaypoint(true)`. If either API is missing, the addon says so once and relies on the world map icons.
+- **Map**: Find trainer opens the world map on the chosen trainer's zone (`ShowUIPanel(WorldMapFrame)`, `WorldMapFrame:SetMapID`), except during combat. The chosen trainer keeps its class icon unchanged, with a slowly blinking red ring drawn a few pixels outside the icon's edge, and "Nearest trainer for your new ranks" in its tooltip.
+- **No game waypoint**: the game's waypoint pin (gold diamond) is drawn on top of the trainer icon and hides it, so Find trainer does not set one. A waypoint an earlier version left on a trainer is cleared at login and on Find trainer; a waypoint the player set elsewhere is kept.
 - **World map icons**: a data provider added to `WorldMapFrame` draws all known trainers of the player's class and faction on the shown map. Tooltip: name, zone, "confirmed" or "not confirmed yet". Icon from the class (Rogue: a class texture or spell icon; builder's choice).
 
 ## Module data contract (API stays 1)
