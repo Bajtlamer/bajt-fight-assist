@@ -152,11 +152,13 @@ NEW RANK: Sinister Strike 6 at the trainer
 
 Both kinds share the one alert per fight below.
 
+The alert stays on screen 4 seconds (the range floats keep 1.4 s and do not replace it meanwhile). The same information is printed once in chat, for example `Old rank cast: Sinister Strike Rank 4, you know Rank 5. Put the new rank on your action bar.` or `New rank waiting at the trainer: Sinister Strike Rank 6. /bfa train`. While the world map is open no alert is shown; it waits for a later cast.
+
 - Source: `UNIT_SPELLCAST_SUCCEEDED` for unit `player`, spell ID from the event. The lookup uses a spell ID to family and rank index prepared at the last recompute, so no spellbook calls run in combat.
 - Shown also during combat. **At most one alert per fight**, whatever the spell: the first old rank cast in a fight shows the text, every later old rank cast in that fight stays quiet (still logged). The flag is cleared on `PLAYER_REGEN_ENABLED`. Out of combat the same rule applies, with the period running until the next fight starts.
 - Families marked "keep low rank" never trigger it.
 - If the event's spell ID is a secret value (`issecretvalue`) or not a number, nothing is shown and the case is logged once per fight. Unknown stays hidden.
-- Own setting `oldRankFloat`, default on, with a checkbox in the settings window ("Floating text on old or untrained spell rank") and `/bfa oldrank on|off`. Independent of the existing `floatingText` setting.
+- Own setting `oldRankFloat`, default on, with a checkbox in the settings window ("Spell rank warning in fights (floating text and chat)", also at the top of the Training window) and `/bfa oldrank on|off`. Independent of the existing `floatingText` setting.
 - Every trigger is logged (tag `Train`): family, cast rank, known rank, in combat or not.
 
 ### Find trainer and map

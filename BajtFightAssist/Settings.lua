@@ -106,7 +106,7 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA.TrainingUI.Toggle()
     elseif cmd == "oldrank" and (arg == "on" or arg == "off") then
         db.oldRankFloat = (arg == "on")
-        BFA:Say("Floating text on old or untrained spell rank " .. arg)
+        BFA:Say("Spell rank warning " .. arg)
     elseif cmd == "probe" then
         for _, r in ipairs(BFA.Training.Probe()) do BFA:Say(r.name .. ": " .. (r.ok and "yes" or "missing")) end
     elseif cmd == "reset" then

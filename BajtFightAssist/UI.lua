@@ -10,6 +10,21 @@ local BADGE_MIN_WIDTH, BADGE_HEIGHT = 86, 34
 local BADGE_ICON_SIZE, BADGE_ICON_LEFT, BADGE_TEXT_GAP, BADGE_TEXT_RIGHT = 28, 3, 4, 7
 local BADGE_TITLE_SIZE, BADGE_SUB_SIZE = 16, 9
 
+-- Every fight element (badges, indicator rows, floating text) is a child of this root. The root is hidden while the
+-- world map is open: the elements are HIGH strata and would show through the map. Hiding the parent hides them all,
+-- whatever the driver shows or hides meanwhile; they come back when the map closes.
+local root = CreateFrame("Frame", "BajtFightAssistRoot", UIParent)
+UI.root = root
+local mapHooked = false
+
+function UI.HookWorldMap()
+    if mapHooked or not (WorldMapFrame and WorldMapFrame.HookScript) then return end
+    mapHooked = true
+    WorldMapFrame:HookScript("OnShow", function() root:Hide() end)
+    WorldMapFrame:HookScript("OnHide", function() root:Show() end)
+    if WorldMapFrame:IsShown() then root:Hide() end
+end
+
 -- Measure on an independent frame so nameplate restrictions do not affect text sizing.
 local measureFrame = CreateFrame("Frame", nil, UIParent)
 measureFrame:Hide()
@@ -25,7 +40,7 @@ end
 -- Badge
 ---------------------------------------------------------------------------
 local function CreateBadge(name)
-    local f = CreateFrame("Frame", name, UIParent)
+    local f = CreateFrame("Frame", name, root)
     f:SetSize(BADGE_MIN_WIDTH, BADGE_HEIGHT)
     f:SetFrameStrata("HIGH")
     f.bg = f:CreateTexture(nil, "BACKGROUND")
@@ -134,7 +149,7 @@ local STEP = 30
 local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
 
 local function CreateRow(name)
-    local row = CreateFrame("Frame", name, UIParent)
+    local row = CreateFrame("Frame", name, root)
     row:SetSize(10, SLOT)
     row:SetFrameStrata("HIGH")
     row:Hide()
@@ -270,7 +285,7 @@ end
 ---------------------------------------------------------------------------
 -- Floating text
 ---------------------------------------------------------------------------
-local float = CreateFrame("Frame", "BajtFightAssistFloat", UIParent)
+local float = CreateFrame("Frame", "BajtFightAssistFloat", root)
 float:SetSize(300, 40)
 float:SetPoint("CENTER", UIParent, "CENTER", 0, 140)
 float:SetFrameStrata("HIGH")
@@ -278,21 +293,31 @@ float.text = float:CreateFontString(nil, "OVERLAY")
 float.text:SetFont(FONT, 26, "OUTLINE")
 float.text:SetPoint("CENTER")
 float:Hide()
-local floatElapsed = 0
+-- A float stays FLOAT_TIME seconds (or the duration given), fading out over the last FLOAT_FADE seconds and rising
+-- FLOAT_SPEED pixels per second (the same speed for short and long texts).
+local FLOAT_TIME, FLOAT_FADE, FLOAT_SPEED = 1.4, 0.7, 25
+local floatElapsed, floatDuration = 0, FLOAT_TIME
 float:SetScript("OnUpdate", function(self, dt)
     floatElapsed = floatElapsed + dt
-    if floatElapsed >= 1.4 then self:Hide() return end
-    self:SetAlpha(floatElapsed < 0.7 and 1 or (1.4 - floatElapsed) / 0.7)
-    self:SetPoint("CENTER", UIParent, "CENTER", 0, 140 + floatElapsed * 25)
+    if floatElapsed >= floatDuration then self:Hide() return end
+    local left = floatDuration - floatElapsed
+    self:SetAlpha(left > FLOAT_FADE and 1 or left / FLOAT_FADE)
+    self:SetPoint("CENTER", UIParent, "CENTER", 0, 140 + FLOAT_SPEED * floatElapsed)
 end)
 
-local lastFloat = 0
+-- lastFloat: when the last text was shown; holdUntil: a long text (rank alert) is not replaced before this time.
+local lastFloat, holdUntil = 0, 0
 -- Floating text without the range setting check (the old rank alert has its own setting).
--- Returns true when the text was shown, false when the throttle swallowed it.
-function UI.FloatText(text, c)
+-- Returns true when the text was shown, false when the throttle swallowed it or the world map hides it (the rank
+-- alert then waits for a later cast). duration: seconds on screen, default FLOAT_TIME; a longer text is not replaced by
+-- other texts while it is on screen.
+function UI.FloatText(text, c, duration)
+    if root.IsShown and root:IsShown() == false then return false end
     local now = GetTime()
-    if now - lastFloat < 0.6 then return false end
+    if now - lastFloat < 0.6 or now < holdUntil then return false end
     lastFloat = now
+    floatDuration = duration or FLOAT_TIME
+    holdUntil = duration and (now + duration) or 0
     BFA:Log("UI", "FLOAT " .. text)
     float.text:SetText(text)
     float.text:SetTextColor(c[1], c[2], c[3])
@@ -308,3 +333,10 @@ function UI.Float(state, label, tone)
 end
 
 BFA:OnLogin(UI.SetupScreenBadge)
+BFA:OnLogin(UI.HookWorldMap)
+-- The world map may load on demand after login.
+local mapEv = CreateFrame("Frame")
+mapEv:RegisterEvent("ADDON_LOADED")
+mapEv:SetScript("OnEvent", function(_, _, name)
+    if name == "Blizzard_WorldMap" then UI.HookWorldMap() end
+end)
