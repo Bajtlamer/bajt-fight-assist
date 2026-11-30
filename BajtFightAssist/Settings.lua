@@ -102,6 +102,13 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA:Say("Test sequence running.")
     elseif cmd == "debug" then
         Debug()
+    elseif cmd == "train" or cmd == "training" then
+        BFA.TrainingUI.Toggle()
+    elseif cmd == "oldrank" and (arg == "on" or arg == "off") then
+        db.oldRankFloat = (arg == "on")
+        BFA:Say("Floating text on old or untrained spell rank " .. arg)
+    elseif cmd == "probe" then
+        for _, r in ipairs(BFA.Training.Probe()) do BFA:Say(r.name .. ": " .. (r.ok and "yes" or "missing")) end
     elseif cmd == "reset" then
         for k, v in pairs(BFA.DEFAULTS) do
             if type(v) == "table" then db[k] = { unpack(v) } else db[k] = v end
@@ -109,6 +116,6 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA.UI.PlaceScreenBadge()
         BFA:Say("Settings reset.")
     else
-        BFA:Say("/bfa (settings window) | on|off | anchor target|nameplate|both|screen | text on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | scan | scale N | unlock | lock | test | debug | reset")
+        BFA:Say("/bfa (settings window) | train | on|off | anchor target|nameplate|both|screen | text on|off | oldrank on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | scan | scale N | unlock | lock | test | debug | probe | reset")
     end
 end

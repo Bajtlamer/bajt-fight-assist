@@ -1,5 +1,18 @@
 # Changelog
 
+## Core 0.5.0, Rogue 0.4.0
+
+Core 0.5.0
+- Training reminder: spell ranks you can train now and old ranks still on your action bars. A short table in chat at login and on each level up (spell, rank, level, cost), and a number on the minimap button.
+- Training window (`/bfa train`, shift click on the minimap button, or the Training button in the settings): ranks to train with cost, old ranks on the bars with a "keep low rank" choice, next ranks, nearest trainer.
+- Floating text, at most once per fight: when you cast an older rank than the best one you know, or when the next rank of the spell you cast waits at the trainer (`/bfa oldrank on|off`, own checkbox in the settings).
+- Find trainer: opens the world map on the nearest trainer of your class and faction that can teach the ranks you are waiting for, and marks it with a blinking red ring. Trainer icons on the world map for all known trainers.
+- The spell list is read when you open any trainer of your class once. Trainers you visit are marked as confirmed and remember which levels they teach.
+- `/bfa probe` reports which client functions the training feature can use.
+
+Rogue 0.4.0
+- Rogue trainer locations for the trainer finder (not confirmed until you visit them).
+
 ## Core 0.4.7
 
 - Size the range badge background to fit both lines of text for Rogue and Hunter.

@@ -26,6 +26,7 @@ BFA.DEFAULTS = {
     enabled = true,
     anchor = "both", -- target | nameplate | both | screen
     floatingText = true,
+    oldRankFloat = true, -- floating text when an older spell rank is cast or a newer one waits at the trainer, once per fight
     scale = 1,
     npcs = false,        -- false: ignore NPC targets for the range badge
     sameSide = false,    -- false: ignore players of your own faction or race
@@ -108,6 +109,8 @@ function BFA.OnEvent(event, arg1)
         db.plate = db.plate or {}
         db.minimap = db.minimap or { hide = false, angle = 225 }
         db.indicators = db.indicators or {}
+        db.training = db.training or {}
+        db.trainers = db.trainers or {}
         BFA:FlushPreLog()
     elseif event == "PLAYER_LOGIN" then
         local db = BFA.db

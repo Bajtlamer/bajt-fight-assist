@@ -1,7 +1,7 @@
 ## Interface: 16001
 ## Title: Bajt's Fight Assist
-## Notes: Core of Bajt's Fight Assist: range state and class indicators next to your target. Install together with a class module.
-## Version: 0.4.7
+## Notes: Core of Bajt's Fight Assist: range state and class indicators next to your target, spell rank training reminder and trainer finder. Install together with a class module.
+## Version: 0.5.0
 ## IconTexture: Interface\AddOns\BajtFightAssist\Artwork\AddonIcon
 ## Author: Radek Roza
 ## SavedVariables: BajtFightAssistDB
@@ -16,3 +16,6 @@ Loader.lua
 Config.lua
 Minimap.lua
 Settings.lua
+Training.lua
+TrainingUI.lua
+TrainerMap.lua
