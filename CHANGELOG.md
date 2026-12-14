@@ -1,5 +1,21 @@
 # Changelog
 
+## Core 0.6.0, Priest 0.1.0
+
+Core 0.6.0
+- Spec detection: the addon reads your talent points and works out which tree you play (the tree with the most points, from 5 points and a clear lead). Indicators made for one tree are hidden while you play another; with no clear tree yet, everything is shown.
+- `/bfa spec auto|1|2|3` and a Change button in the settings window set the tree by hand for this character; `/bfa modules` and the settings window show the detected tree.
+- Indicator row on friendly targets: class modules can now show indicators while you target a friendly player, a pet or yourself (not friendly NPCs). The row sits by the target frame, also when the badge is set to nameplate only. Hunter and Rogue indicators stay on hostile targets as before.
+- `/bfa debug` says why an indicator is hidden (spec or target kind). `/bfa probe` also lists the talent functions.
+
+Priest 0.1.0 (new, not on CurseForge yet)
+- Range badge with Smite, Mind Blast, Shadow Word: Pain or your wand (30 yd).
+- On you: Inner Fire with charges, Fortitude missing, Shadowform off (Shadow), mana in percent, Inner Focus ready (Discipline).
+- On enemies: Shadow Word: Pain, Vampiric Embrace (Shadow), Mind Blast ready, Psychic Scream ready when the target is within about 10 yd.
+- On friends: Power Word: Shield and Weakened Soul ("cannot shield yet" with seconds), Renew (Discipline and Holy), Fortitude missing (out of combat).
+- During combat the game hides auras: the module keeps track from your own casts and says "tracked" in the tooltip.
+- Priest trainer locations for the trainer finder (not confirmed until you visit them).
+
 ## Core 0.5.1
 
 - Range badges, indicator rows and floating text no longer show through the world map; they hide while the map is open.

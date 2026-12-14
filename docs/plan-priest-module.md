@@ -1,6 +1,6 @@
 # Priest module and spec detection: design
 
-Status: draft 2026-12-14, reviewed by a builder check, awaiting approval.
+Status: approved 2026-12-14, implemented (Core 0.6.0, Priest 0.1.0), awaiting in-game check.
 
 ## Intent
 
