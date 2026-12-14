@@ -192,5 +192,85 @@ UNIT = { attack = true, assist = false, player = false }
 W.known[139] = true
 check(byId.renew("target") == nil and byId.shield("target") == nil, "friendly indicators silent on hostile units (older Core)")
 
+---------------------------------------------------------------------------
+-- Task 6: self buffs, mana, Fortitude on the target
+---------------------------------------------------------------------------
+check(defs.innerFire.targets == "any" and defs.fortitude.targets == "any" and defs.shadowform.specs[1] == 3
+    and defs.mana.targets == "any" and defs.mana.onPlate and defs.friendFort.targets == "friendly", "self and friend tags")
+
+reset()
+check(byId.innerFire("target") == nil, "Inner Fire not learned: hidden")
+W.known[588] = true
+W.buffs = { { name = "Inner Fire", charges = 17 } }
+s, _, text = byId.innerFire("target")
+check(s == "ok" and text == "17", "Inner Fire with charges")
+W.aurasHidden = true
+s, _, text, tip = byId.innerFire("target")
+check(s == "ok" and text == nil and tip:find("tracked") ~= nil, "hidden auras: tracked, no charge count")
+mod.OnEvent("PLAYER_DEAD")
+check(byId.innerFire("target") == nil, "death resets to unknown")
+cast(588)
+check(byId.innerFire("target") == "ok", "Inner Fire cast in combat: tracked ok")
+W.aurasHidden = false
+W.buffs = {}
+s, _, text = byId.innerFire("target")
+check(s == "warn" and text == "!", "Inner Fire missing")
+
+reset()
+W.known[1243] = true
+check(byId.fortitude("target") == "warn", "Fortitude missing on you")
+W.buffs = { { name = "Power Word: Fortitude" } }
+check(byId.fortitude("target") == nil, "Fortitude present: hidden")
+W.buffs = { { name = "Prayer of Fortitude" } }
+check(byId.fortitude("target") == nil, "Prayer of Fortitude counts on you")
+W.buffs = {}
+byId.fortitude("target")
+W.aurasHidden = true
+s, _, _, tip = byId.fortitude("target")
+check(s == "warn" and tip:find("tracked") ~= nil, "hidden auras: last seen missing, tracked")
+cast(1243) -- target is hostile: the client casts it on you
+check(byId.fortitude("target") == nil, "Fortitude cast on yourself in combat: tracked present")
+
+reset()
+check(byId.shadowform("target") == nil, "Shadowform not learned: hidden")
+W.known[15473] = true
+W.form = 1
+check(byId.shadowform("target") == nil, "Shadowform on (form index): hidden")
+W.form = 0
+check(byId.shadowform("target") == "warn", "Shadowform off: warn")
+W.form = SECRET
+check(byId.shadowform("target") == nil, "secret form: unknown")
+
+reset()
+W.mana, W.manaMax = 280, 1000
+s, _, text = byId.mana("target")
+check(s == "warn" and text == "28%", "mana under 30 %")
+W.mana = 140
+check(byId.mana("target") == "bad", "mana under 15 %")
+W.mana = 600
+s, _, text = byId.mana("target")
+check(s == "ok" and text == "60%", "mana 60 %: ok")
+W.mana, W.combat = 1000, false
+check(byId.mana("target") == nil, "full mana out of combat: hidden")
+W.combat = true
+check(byId.mana("target") == "ok", "full mana in combat: shown")
+W.mana = SECRET
+check(byId.mana("target") == nil, "secret mana: hidden")
+W.mana, W.manaMax = 0, 0
+check(byId.mana("target") == nil, "no mana pool: hidden")
+
+reset()
+UNIT = { attack = false, assist = true, player = true }
+W.known[1243] = true
+W.targetBuffs = { { name = "Prayer of Fortitude" } }
+check(byId.friendFort("target") == nil, "Prayer of Fortitude counts on the friend")
+W.targetBuffs = {}
+check(byId.friendFort("target") == "warn", "friend missing Fortitude")
+W.combat = true
+check(byId.friendFort("target") == nil, "target Fortitude only out of combat")
+W.combat = false
+UNIT = { attack = true, assist = false, player = false }
+check(byId.friendFort("target") == nil, "Fortitude on target: silent on hostile units")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (priest)")

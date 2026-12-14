@@ -127,6 +127,11 @@ local VE = { 15286 }
 local RENEW = { 139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315, 25221, 25222 }
 local SHIELD = { 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901, 25217, 25218 }
 local WEAKENED_SOUL = 6788
+local INNER_FIRE = { 588, 7128, 602, 1006, 10951, 10952, 25431 }
+local FORTITUDE = { 1243, 1244, 1245, 2791, 10937, 10938, 25389 }
+local PRAYER_OF_FORTITUDE = { 21562, 21564, 25392 }
+local SHADOWFORM = 15473
+local MANA = 0
 
 local function Db() return BFA.modules.Priest.db end
 
@@ -177,9 +182,24 @@ local function Rules()
     return CAST_RULES
 end
 
+-- Your own buffs while auras are hidden: true (on), false (seen missing), nil (unknown). Death and loading screens
+-- remove buffs, so they reset to unknown.
+local selfTracked = {}
+
+local function OnSelfCast(name)
+    if name == SpellNameIcon(INNER_FIRE[1]) then
+        selfTracked.innerFire = true
+    elseif name == SpellNameIcon(FORTITUDE[1]) or name == SpellNameIcon(PRAYER_OF_FORTITUDE[1]) then
+        local okA, assist = Try(UnitCanAssist, "player", "target")
+        local okS, isSelf = Try(UnitIsUnit or function() return false end, "target", "player")
+        if not (okA and assist) or (okS and isSelf) then selfTracked.fortitude = true end
+    end
+end
+
 local function OnCast(spellID)
     if IsSecret(spellID) or type(spellID) ~= "number" then return end
     local name = SpellNameIcon(spellID)
+    if name then OnSelfCast(name) end
     local rule = name and Rules()[name]
     if not rule then return end
     local guid
@@ -311,13 +331,99 @@ local function ShieldUpdate(unit)
     return nil
 end
 
+---------------------------------------------------------------------------
+-- Your own buffs, mana
+---------------------------------------------------------------------------
+local function NameSet(...)
+    local set = {}
+    for _, ids in ipairs({ ... }) do
+        local n = SpellNameIcon(ids[1])
+        if n then set[n] = true end
+    end
+    return set
+end
+
+-- Inner Fire on you: ok with charges; missing: warn. While auras are hidden the last seen or cast state, labelled
+-- tracked and without a charge count (charges are used up in combat, an old count would be false).
+local function InnerFireUpdate()
+    if not KnowsAny(INNER_FIRE) then return nil end
+    local fireName, fireIcon = SpellNameIcon(INNER_FIRE[1])
+    if not fireName then return nil end
+    local readable, name, icon, charges = FindAura("player", "HELPFUL", function(n) return n == fireName end)
+    if readable then
+        selfTracked.innerFire = name and true or false
+        if not name then return "warn", fireIcon, "!", "Inner Fire is not on you" end
+        local text = (type(charges) == "number" and charges > 0) and tostring(charges) or nil
+        return "ok", icon or fireIcon, text, text and ("Inner Fire: " .. text .. " charges") or "Inner Fire is on you"
+    end
+    if selfTracked.innerFire == true then return "ok", fireIcon, nil, "Inner Fire (tracked)" end
+    if selfTracked.innerFire == false then return "warn", fireIcon, "!", "Inner Fire is not on you (tracked)" end
+    return nil
+end
+
+-- Fortitude on you (either spell): only its absence is shown.
+local function FortitudeUpdate()
+    if not KnowsAny(FORTITUDE) then return nil end
+    local _, fortIcon = SpellNameIcon(FORTITUDE[1])
+    local names = NameSet(FORTITUDE, PRAYER_OF_FORTITUDE)
+    local readable, name = FindAura("player", "HELPFUL", function(n) return names[n] end)
+    if readable then
+        selfTracked.fortitude = name and true or false
+        if name then return nil end
+        return "warn", fortIcon, "!", "Power Word: Fortitude is not on you"
+    end
+    if selfTracked.fortitude == false then return "warn", fortIcon, "!", "Power Word: Fortitude is not on you (tracked)" end
+    return nil
+end
+
+-- Shadowform from the form index, which the client does not hide during combat. On: hidden; off: warn.
+local function ShadowformUpdate()
+    if not Known(SHADOWFORM) then return nil end
+    local ok, form = Try(GetShapeshiftForm or function() return nil end)
+    if not ok or type(form) ~= "number" then return nil end
+    if form > 0 then return nil end
+    local _, icon = SpellNameIcon(SHADOWFORM)
+    return "warn", icon, "!", "Shadowform is off"
+end
+
+local MANA_ICON = "Interface\\Icons\\INV_Potion_76"
+
+-- Mana in percent: warn under 30 %, bad under 15 %, hidden when full out of combat or when the client hides it.
+local function ManaUpdate()
+    local ok, pct = pcall(function()
+        local cur, max = UnitPower("player", MANA), UnitPowerMax("player", MANA)
+        if IsSecret(cur) or IsSecret(max) or type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then return nil end
+        return math.floor(cur * 100 / max + 0.5)
+    end)
+    if not ok or not pct then return nil end
+    local okC, inCombat = Try(UnitAffectingCombat, "player")
+    if pct >= 100 and not (okC and inCombat) then return nil end
+    local state = pct < 15 and "bad" or (pct < 30 and "warn" or "ok")
+    return state, MANA_ICON, pct .. "%", string.format("Mana: %d %%", pct)
+end
+
+-- Fortitude missing on the friendly target, out of combat only (auras are hidden in combat).
+local function FriendFortUpdate(unit)
+    if not Assistable(unit) or not KnowsAny(FORTITUDE) then return nil end
+    local okC, inCombat = Try(UnitAffectingCombat, "player")
+    if not okC or inCombat then return nil end
+    local _, fortIcon = SpellNameIcon(FORTITUDE[1])
+    local names = NameSet(FORTITUDE, PRAYER_OF_FORTITUDE)
+    local readable, name = FindAura(unit, "HELPFUL", function(n) return names[n] end)
+    if not readable or name then return nil end
+    return "warn", fortIcon, "!", "Power Word: Fortitude is not on the target"
+end
+
 local function ResetTracking()
     tracked = {}
+    selfTracked = {}
 end
 
 local function OnEvent(event, unit, castGUID, spellID)
     if event == "UNIT_SPELLCAST_SUCCEEDED" then
         OnCast(spellID)
+    elseif event == "PLAYER_DEAD" or event == "PLAYER_ENTERING_WORLD" then
+        selfTracked = {} -- death and loading screens remove buffs
     end
 end
 
@@ -360,9 +466,14 @@ BFA:RegisterModule("Priest", {
     -- Update returns state ("ok"|"warn"|"bad"), icon, short text, tooltip; nil hides the indicator (unknown or irrelevant).
     -- targets: "hostile" (default), "friendly" or "any"; specs: talent tabs (nil = every spec).
     indicators = {
+        { id = "innerFire", title = "Inner Fire", order = 10, targets = "any", Update = InnerFireUpdate },
+        { id = "fortitude", title = "Power Word: Fortitude (you)", order = 12, targets = "any", Update = FortitudeUpdate },
+        { id = "shadowform", title = "Shadowform", order = 14, targets = "any", specs = { 3 }, Update = ShadowformUpdate },
+        { id = "mana", title = "Mana", order = 16, targets = "any", onPlate = true, Update = ManaUpdate },
         { id = "swp", title = "Shadow Word: Pain", order = 20, onPlate = true, Update = SwpUpdate },
         { id = "ve", title = "Vampiric Embrace", order = 25, specs = { 3 }, Update = VeUpdate },
         { id = "shield", title = "Power Word: Shield", order = 40, targets = "friendly", Update = ShieldUpdate },
         { id = "renew", title = "Renew", order = 45, targets = "friendly", specs = { 1, 2 }, Update = RenewUpdate },
+        { id = "friendFort", title = "Fortitude on target", order = 50, targets = "friendly", Update = FriendFortUpdate },
     },
 })
