@@ -81,7 +81,7 @@ local function FindAura(unit, filter, wanted)
             if ok2 and probe == nil then return true end
             return false
         end
-        if wanted(name) then return true, name, icon, charges, duration, expirationTime, source end
+        if wanted(name, source) then return true, name, icon, charges, duration, expirationTime, source end
     end
     return true
 end
@@ -168,8 +168,8 @@ local function Record(guid, name, duration, now)
     tracked[guid][name] = { at = now, expires = now + duration, src = "cast" }
 end
 
--- Harmful spells go on the attackable target; helpful ones on a friendly target, otherwise on yourself (the client
--- self-casts a heal when the target cannot be assisted).
+-- Harmful spells are recorded on the attackable target, helpful ones on the friendly target. Anything else (a heal
+-- through a party frame or mouseover while a mob is targeted, an unreadable GUID) records nothing: where it went is a guess.
 local CAST_RULES -- name -> { helpful = bool, durationKey = string }, built lazily (spell names need the client)
 
 local function Rules()
@@ -209,10 +209,10 @@ local function OnCast(spellID)
     local guid
     if rule.helpful then
         local okA, assist = Try(UnitCanAssist, "player", "target")
-        guid = (okA and assist) and ReadGuid("target") or ReadGuid("player")
+        if okA and assist == true then guid = ReadGuid("target") end
     else
         local okA, attack = Try(UnitCanAttack, "player", "target")
-        guid = (okA and attack) and ReadGuid("target") or nil
+        if okA and attack == true then guid = ReadGuid("target") end
     end
     Log(string.format("cast %s spell=%s guid=%s", name, tostring(spellID), tostring(guid)))
     if not guid then return end -- unknown target: record nothing rather than a guess
@@ -247,8 +247,8 @@ local function TrackedAura(unit, ids, filter, durationKey)
     if not spellName then return nil end
     local now = GetTime()
     local guid = ReadGuid(unit)
-    local readable, name, icon, _, duration, expires, source = FindAura(unit, filter, function(n) return n == spellName end)
-    if readable and name and not Own(source) then name = nil end -- another priest's aura
+    -- Only your own aura counts: another priest's may come first in the list.
+    local readable, name, icon, _, duration, expires = FindAura(unit, filter, function(n, src) return n == spellName and Own(src) end)
     if readable then
         local spells = guid and tracked[guid]
         local t = spells and spells[spellName]
@@ -313,8 +313,26 @@ local function ShieldUpdate(unit)
     local wsName = SpellNameIcon(WEAKENED_SOUL)
     if not shieldName then return nil end
     local readableWs, ws, _, _, _, wsExpires = FindAura(unit, "HARMFUL", function(n) return n == wsName end)
-    local readableSh, sh = FindAura(unit, "HELPFUL", function(n) return n == shieldName end)
+    local readableSh, sh, _, _, _, shExpires = FindAura(unit, "HELPFUL", function(n) return n == shieldName end)
+    local guid = ReadGuid(unit)
     if readableWs and readableSh then
+        -- The real auras correct the tracking (a shield can break early).
+        if guid then
+            local now = GetTime()
+            tracked[guid] = tracked[guid] or {}
+            local function correct(name, found, expires)
+                if not name then return end
+                local t = tracked[guid][name]
+                if found then
+                    local okE, e = pcall(function() return (expires and expires > 0) and expires or nil end)
+                    tracked[guid][name] = { at = (t and t.at) or now, expires = (okE and e) or (t and t.expires) or now, src = "seen" }
+                elseif not (t and t.src == "cast" and now - t.at <= 2) then -- right after a cast the aura may not show yet
+                    tracked[guid][name] = { at = now, absent = true, src = "seen" }
+                end
+            end
+            correct(wsName, ws, wsExpires)
+            correct(shieldName, sh, shExpires)
+        end
         if ws then
             local left = SecondsLeft(wsExpires)
             return "bad", shieldIcon, left and tostring(math.floor(left + 0.5)) or nil, "Weakened Soul: cannot shield yet"
@@ -322,7 +340,7 @@ local function ShieldUpdate(unit)
         if sh then return "ok", shieldIcon, nil, shieldName .. " is on the target" end
         return nil
     end
-    local spells = tracked[ReadGuid(unit) or ""]
+    local spells = guid and tracked[guid]
     if not spells then return nil end
     local wsT, shT = wsName and spells[wsName], spells[shieldName]
     local wsLeft = wsT and not wsT.absent and SecondsLeft(wsT.expires)
@@ -480,9 +498,13 @@ local function ScreamUpdate(unit)
     return "ok", icon, nil, "Psychic Scream ready, target within about 10 yd"
 end
 
+-- Its cooldown starts only when the buff is used, so while the buff is up the client reports no cooldown.
 local function InnerFocusUpdate()
     local id = KnowsAny(INNER_FOCUS)
     if not id or not Ready(id) then return nil end
+    local focusName = SpellNameIcon(id)
+    local readable, active = FindAura("player", "HELPFUL", function(n) return n == focusName end)
+    if not readable or active then return nil end
     local _, icon = SpellNameIcon(id)
     return "ok", icon, nil, "Inner Focus ready"
 end

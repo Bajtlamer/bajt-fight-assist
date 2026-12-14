@@ -37,14 +37,17 @@ local SPELLS = {
 W, UNIT, GUID = nil, nil, "G1"
 local mod
 function reset()
-    NOW, GUID = 1000, "G1"
+    NOW, GUID, GUIDS = 1000, "G1", nil
     if mod then mod.ResetTracking() end
     W = { known = {}, buffs = {}, targetBuffs = {}, debuffs = {}, aurasHidden = false, form = 0, mana = 1000,
           manaMax = 1000, combat = false, cd = {}, inRange = 1, usable = true, interact3 = true }
     UNIT = { attack = true, assist = false, player = false }
 end
 reset()
-function UnitGUID() return GUID end
+-- GUIDS[unit] overrides the shared GUID for one unit (target and player differ).
+GUIDS = nil
+function UnitGUID(u) if GUIDS and GUIDS[u] ~= nil then return GUIDS[u] end return GUID end
+function UnitIsUnit(a, b) return a == b end
 function UnitName() return "Tester" end
 function UnitExists() return true end
 function UnitIsDeadOrGhost() return false end
@@ -321,6 +324,52 @@ W.cd[14751] = { NOW, 180 }
 check(byId.innerFocus("target") == nil, "Inner Focus on cooldown: hidden")
 W.cd[14751] = SECRET
 check(byId.innerFocus("target") == nil, "secret cooldown: hidden")
+
+---------------------------------------------------------------------------
+-- Final review fixes
+---------------------------------------------------------------------------
+-- Helpful cast while the target GUID is secret, or while a hostile mob is targeted (heal through a party frame or
+-- mouseover): record nothing, never on yourself.
+reset()
+W.known[17], W.known[139] = true, true
+W.aurasHidden = true
+UNIT = { attack = false, assist = true, player = true }
+GUIDS = { target = SECRET, player = "ME" }
+cast(17)
+cast(139)
+check(next(mod.Tracked()) == nil, "secret target GUID: heals recorded on nobody")
+UNIT = { attack = true, assist = false, player = false }
+GUIDS = { target = "MOB", player = "ME" }
+cast(17)
+check(next(mod.Tracked()) == nil, "heal while a mob is targeted: recorded on nobody")
+UNIT = { attack = false, assist = true, player = true }
+GUIDS = { target = "ME", player = "ME" }
+check(byId.shield("target") == nil, "targeting yourself afterwards: no false Weakened Soul")
+
+-- Another priest's aura first in the list must not hide yours.
+reset()
+W.known[589] = true
+W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 5, source = "party1" },
+              { name = "Shadow Word: Pain", duration = 18, expires = NOW + 14, source = "player" } }
+local s9, _, t9 = byId.swp("target")
+check(s9 == "ok" and t9 == "0:14", "your SW:P found behind another priest's")
+
+-- Readable auras correct the tracked shield: a broken shield is not reported as on once auras are hidden.
+reset()
+UNIT = { attack = false, assist = true, player = true }
+W.known[17] = true
+cast(17)
+NOW = NOW + 16
+W.debuffs, W.targetBuffs = {}, {}
+check(byId.shield("target") == nil, "shield broke and Weakened Soul is over: hidden")
+W.aurasHidden = true
+check(byId.shield("target") == nil, "combat starts: the broken shield is not tracked as on")
+
+-- Inner Focus is not ready while its buff is up (the cooldown starts when the buff is used).
+reset()
+W.known[14751] = true
+W.buffs = { { name = "Inner Focus" } }
+check(byId.innerFocus("target") == nil, "Inner Focus buff active: not ready")
 
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (priest)")
