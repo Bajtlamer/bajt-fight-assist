@@ -85,6 +85,7 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
     elseif cmd == "modules" then
         BFA:Say("Core " .. BFA.version .. " api " .. BFA.API_VERSION .. ", modules: " ..
             (#BFA.moduleOrder > 0 and table.concat(BFA.moduleOrder, ", ") or "none"))
+        BFA:Say("Spec: " .. BFA.Spec.Describe())
         for _, entry in ipairs(BFA.indicators) do BFA:Say("  indicator " .. entry.module .. "." .. entry.def.id) end
     elseif cmd == "unlock" then
         db.locked = false
@@ -107,6 +108,21 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
     elseif cmd == "oldrank" and (arg == "on" or arg == "off") then
         db.oldRankFloat = (arg == "on")
         BFA:Say("Spell rank warning " .. arg)
+    elseif cmd == "spec" then
+        -- /bfa spec auto|1|2|3: per character override of the detected talent tree
+        local tab = tonumber(arg)
+        local n = (BFA.spec and BFA.spec.points and #BFA.spec.points) or 3
+        if arg == "auto" then
+            BFA.Spec.SetOverride(nil)
+            BFA.Spec.Refresh()
+            BFA:Say("Spec: automatic, " .. BFA.Spec.Describe())
+        elseif tab and tab >= 1 and tab <= n and tab == math.floor(tab) then
+            BFA.Spec.SetOverride(tab)
+            BFA.Spec.Refresh()
+            BFA:Say("Spec set to " .. BFA.Spec.Describe())
+        else
+            BFA:Say("Spec: " .. BFA.Spec.Describe() .. ". Usage: /bfa spec auto|" .. BFA.Spec.TabList())
+        end
     elseif cmd == "probe" then
         for _, r in ipairs(BFA.Training.Probe()) do BFA:Say(r.name .. ": " .. (r.ok and "yes" or "missing")) end
     elseif cmd == "reset" then
@@ -116,6 +132,6 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA.UI.PlaceScreenBadge()
         BFA:Say("Settings reset.")
     else
-        BFA:Say("/bfa (settings window) | train | on|off | anchor target|nameplate|both|screen | text on|off | oldrank on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | scan | scale N | unlock | lock | test | debug | probe | reset")
+        BFA:Say("/bfa (settings window) | train | on|off | anchor target|nameplate|both|screen | text on|off | oldrank on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | spec auto|1|2|3 | scan | scale N | unlock | lock | test | debug | probe | reset")
     end
 end

@@ -18,6 +18,7 @@ GetTime = function() return 1000 end
 function GetCursorPosition() return 100, 100 end
 function IsPlayerSpell() return false end
 function GetSpellInfo() return nil end
+function UnitName() return "Tester" end
 
 local fails = 0
 local function check(cond, text)
@@ -29,7 +30,7 @@ local BFA = {}
 local function load(path, ...) return assert(loadfile(path))(...) end
 -- An old saved layout from before layout version 2
 BajtFightAssistDB = { rowX = 24, rowY = -3 }
-for _, f in ipairs({ "Log", "Core", "Range", "UI", "Driver", "Loader", "Config", "Minimap", "Settings" }) do
+for _, f in ipairs({ "Log", "Core", "Range", "UI", "Driver", "Loader", "Config", "Minimap", "Settings", "Spec" }) do
     load(root .. "/BajtFightAssist/" .. f .. ".lua", "BajtFightAssist", BFA)
 end
 BFA.OnEvent("ADDON_LOADED", "BajtFightAssist")
@@ -74,6 +75,11 @@ check(db.minimap.hide == false, "minimap button shown by the setting")
 db.scale, db.rowX = 2, 99
 BFA.Config.ResetLayout()
 check(db.scale == 1 and db.rowX == 4, "reset layout restores the defaults")
+
+-- Spec override cycling in the settings window: auto -> 1 -> 2 -> 3 -> auto
+local cyc = {}
+for _ = 1, 4 do BFA.Config.CycleSpec() cyc[#cyc + 1] = tostring(db.specOverride[BFA.Spec.CharKey()] or "auto") end
+check(table.concat(cyc, ",") == "1,2,3,auto", "spec button cycles 1, 2, 3 and back to automatic")
 
 -- Window build and minimap button creation must not raise errors
 local okW, errW = pcall(function() BFA.Config.Show() BFA.Config.Toggle() BFA.Config.Toggle() end)

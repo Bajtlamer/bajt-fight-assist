@@ -83,5 +83,32 @@ GetTalentTabInfo = function() error("talent api broken") end
 check(S.ReadPoints() == nil, "erroring talent API reads as missing")
 GetTalentTabInfo = TabInfo
 
+---------------------------------------------------------------------------
+-- Task 2: events and /bfa spec
+---------------------------------------------------------------------------
+TALENTS = { layout = "classic", { "Discipline", 0 }, { "Holy", 0 }, { "Shadow", 31 } }
+S.Refresh()
+InCombat = true
+TALENTS = { layout = "classic", { "D", 0 }, { "H", 31 }, { "S", 0 } }
+S.OnEvent("CHARACTER_POINTS_CHANGED")
+check(BFA.spec.tab == 3, "no recompute during combat")
+InCombat = false
+S.OnEvent("PLAYER_REGEN_ENABLED")
+check(BFA.spec.tab == 2, "recompute after combat when talents changed meanwhile")
+S.OnEvent("PLAYER_TALENT_UPDATE")
+check(BFA.spec.tab == 2, "talent event out of combat recomputes")
+SlashCmdList.BAJTFIGHTASSIST("spec 3")
+check(BFA.spec.tab == 3 and BFA.db.specOverride[S.CharKey()] == 3, "/bfa spec 3 sets the override")
+SlashCmdList.BAJTFIGHTASSIST("spec auto")
+check(BFA.spec.tab == 2 and BFA.db.specOverride[S.CharKey()] == nil, "/bfa spec auto returns to talents")
+SlashCmdList.BAJTFIGHTASSIST("spec 9")
+check(BFA.spec.tab == 2, "/bfa spec with an unknown tab changes nothing")
+local said = {}
+DEFAULT_CHAT_FRAME.AddMessage = function(_, m) said[#said + 1] = m end
+SlashCmdList.BAJTFIGHTASSIST("modules")
+local specLine = false
+for _, m in ipairs(said) do if m:find("Spec: B %(0/31/0, talents%)") then specLine = true end end
+check(specLine, "/bfa modules shows the spec")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (spec)")

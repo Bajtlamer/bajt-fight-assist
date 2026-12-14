@@ -111,6 +111,19 @@ function S.Refresh()
     return BFA.spec
 end
 
+-- "1 Discipline|2 Holy|3 Shadow" for help texts (module names first, then the client's tab names).
+function S.TabList()
+    local mod = SpecModule()
+    local _, names = S.ReadPoints()
+    local n = math.max(names and #names or 0, mod and mod.specNames and #mod.specNames or 0, 3)
+    local out = {}
+    for tab = 1, n do
+        local name = (mod and mod.specNames and mod.specNames[tab]) or (names and names[tab])
+        out[#out + 1] = name and (tab .. " " .. name) or tostring(tab)
+    end
+    return table.concat(out, "|")
+end
+
 function S.Matches(specs)
     local spec = BFA.spec
     if specs == nil or spec == nil or spec.tab == nil then return true end
@@ -132,3 +145,36 @@ function S.Describe()
     if pts then return "none yet (" .. pts .. ")" end
     return "unknown (no talent data)"
 end
+
+---------------------------------------------------------------------------
+-- Events: recompute when talents change, never during combat (marked dirty, done when the fight ends).
+---------------------------------------------------------------------------
+local dirty = false
+
+function S.OnEvent(event)
+    if not BFA.db then return end
+    if event == "PLAYER_REGEN_ENABLED" then
+        if dirty then
+            dirty = false
+            S.Refresh()
+        end
+        return
+    end
+    if InCombatLockdown and InCombatLockdown() then
+        dirty = true
+        return
+    end
+    S.Refresh()
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "CHARACTER_POINTS_CHANGED", "PLAYER_TALENT_UPDATE", "SPELLS_CHANGED", "PLAYER_REGEN_ENABLED" }) do
+    pcall(ev.RegisterEvent, ev, e) -- events this client does not know are skipped
+end
+ev:SetScript("OnEvent", function(_, event)
+    local ok, err = pcall(S.OnEvent, event)
+    if not ok then Log("event error: " .. tostring(err)) end
+end)
+
+-- Runs after Loader's hook (Spec.lua follows Loader.lua in the TOC), so the class module's spec data is registered.
+BFA:OnLogin(function() S.Refresh() end)
