@@ -131,6 +131,10 @@ local INNER_FIRE = { 588, 7128, 602, 1006, 10951, 10952, 25431 }
 local FORTITUDE = { 1243, 1244, 1245, 2791, 10937, 10938, 25389 }
 local PRAYER_OF_FORTITUDE = { 21562, 21564, 25392 }
 local SHADOWFORM = 15473
+local MIND_BLAST = { 8092, 8102, 8103, 8104, 8105, 8106, 10945, 10946, 10947, 25372, 25375 }
+local PSYCHIC_SCREAM = { 8122, 8124, 10888, 10890 }
+local INNER_FOCUS = { 14751 }
+local GCD = 1.5
 local MANA = 0
 
 local function Db() return BFA.modules.Priest.db end
@@ -414,6 +418,75 @@ local function FriendFortUpdate(unit)
     return "warn", fortIcon, "!", "Power Word: Fortitude is not on the target"
 end
 
+---------------------------------------------------------------------------
+-- Readiness: shown only when it can be used now
+---------------------------------------------------------------------------
+-- true when off cooldown (the global cooldown counts as ready), false on cooldown, nil when unknown (secret or error).
+local function Ready(id)
+    local ok, start, duration = pcall(function()
+        if C_Spell and C_Spell.GetSpellCooldown then
+            local c = C_Spell.GetSpellCooldown(id)
+            if c then return c.startTime, c.duration end
+            return nil
+        end
+        return GetSpellCooldown(id)
+    end)
+    if not ok or IsSecret(start) or IsSecret(duration) or type(duration) ~= "number" then return nil end
+    return duration <= GCD
+end
+
+local function Usable(id)
+    local ok, usable, noPower
+    if C_Spell and C_Spell.IsSpellUsable then
+        ok, usable, noPower = pcall(C_Spell.IsSpellUsable, id)
+    elseif IsUsableSpell then
+        ok, usable, noPower = pcall(IsUsableSpell, id)
+    else
+        return nil
+    end
+    if not ok or IsSecret(usable) or IsSecret(noPower) then return nil end
+    return usable and true or false
+end
+
+local function InRange(id, unit)
+    local ok, r
+    if C_Spell and C_Spell.IsSpellInRange then
+        ok, r = pcall(C_Spell.IsSpellInRange, id, unit)
+    elseif IsSpellInRange then
+        ok, r = pcall(IsSpellInRange, (SpellNameIcon(id)), unit)
+    else
+        return nil
+    end
+    if not ok or IsSecret(r) then return nil end
+    return r == true or r == 1
+end
+
+-- Mind Blast: learned, off cooldown, usable (mana) and the target in range.
+local function MindBlastUpdate(unit)
+    local id = KnowsAny(MIND_BLAST)
+    if not id or not Ready(id) or not Usable(id) or not InRange(id, unit) then return nil end
+    local _, icon = SpellNameIcon(id)
+    return "ok", icon, nil, "Mind Blast ready"
+end
+
+-- Psychic Scream: off cooldown and the target close. The scream reaches 8 yd; the nearest distance the client can
+-- check is about 10 yd (CheckInteractDistance index 3). The range engine cannot help: Priest probes have no minimum range.
+local function ScreamUpdate(unit)
+    local id = KnowsAny(PSYCHIC_SCREAM)
+    if not id or not Ready(id) or type(CheckInteractDistance) ~= "function" then return nil end
+    local ok, close = Try(CheckInteractDistance, unit, 3)
+    if not ok or not close then return nil end
+    local _, icon = SpellNameIcon(id)
+    return "ok", icon, nil, "Psychic Scream ready, target within about 10 yd"
+end
+
+local function InnerFocusUpdate()
+    local id = KnowsAny(INNER_FOCUS)
+    if not id or not Ready(id) then return nil end
+    local _, icon = SpellNameIcon(id)
+    return "ok", icon, nil, "Inner Focus ready"
+end
+
 local function ResetTracking()
     tracked = {}
     selfTracked = {}
@@ -472,6 +545,9 @@ BFA:RegisterModule("Priest", {
         { id = "mana", title = "Mana", order = 16, targets = "any", onPlate = true, Update = ManaUpdate },
         { id = "swp", title = "Shadow Word: Pain", order = 20, onPlate = true, Update = SwpUpdate },
         { id = "ve", title = "Vampiric Embrace", order = 25, specs = { 3 }, Update = VeUpdate },
+        { id = "mindBlast", title = "Mind Blast ready", order = 30, Update = MindBlastUpdate },
+        { id = "scream", title = "Psychic Scream ready", order = 32, Update = ScreamUpdate },
+        { id = "innerFocus", title = "Inner Focus ready", order = 34, targets = "any", specs = { 1 }, Update = InnerFocusUpdate },
         { id = "shield", title = "Power Word: Shield", order = 40, targets = "friendly", Update = ShieldUpdate },
         { id = "renew", title = "Renew", order = 45, targets = "friendly", specs = { 1, 2 }, Update = RenewUpdate },
         { id = "friendFort", title = "Fortitude on target", order = 50, targets = "friendly", Update = FriendFortUpdate },

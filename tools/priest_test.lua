@@ -272,5 +272,55 @@ W.combat = false
 UNIT = { attack = true, assist = false, player = false }
 check(byId.friendFort("target") == nil, "Fortitude on target: silent on hostile units")
 
+---------------------------------------------------------------------------
+-- Task 7: readiness (Mind Blast, Psychic Scream, Inner Focus)
+---------------------------------------------------------------------------
+check(defs.mindBlast.targets == nil and defs.scream.targets == nil and defs.innerFocus.targets == "any"
+    and defs.innerFocus.specs[1] == 1, "readiness tags")
+
+reset()
+check(byId.mindBlast("target") == nil, "Mind Blast not learned: hidden")
+W.known[8092] = true
+check(byId.mindBlast("target") == "ok", "Mind Blast ready, usable, in range")
+W.cd[8092] = { NOW, 8 }
+check(byId.mindBlast("target") == nil, "Mind Blast on cooldown: hidden")
+W.cd[8092] = { NOW, 1.5 }
+check(byId.mindBlast("target") == "ok", "global cooldown counts as ready")
+W.cd[8092] = nil
+W.inRange = 0
+check(byId.mindBlast("target") == nil, "target out of range: hidden")
+W.inRange = 1
+W.usable = false
+check(byId.mindBlast("target") == nil, "not usable (no mana): hidden")
+W.usable = true
+W.cd[8092] = SECRET
+check(byId.mindBlast("target") == nil, "secret cooldown: hidden")
+
+reset()
+W.known[8122] = true
+s, _, _, tip = byId.scream("target")
+check(s == "ok" and tip == "Psychic Scream ready, target within about 10 yd", "Scream ready, target within about 10 yd")
+W.interact3 = false
+check(byId.scream("target") == nil, "target farther: hidden")
+W.interact3 = true
+W.cd[8122] = { NOW, 30 }
+check(byId.scream("target") == nil, "Scream on cooldown: hidden")
+W.cd[8122] = nil
+local saved = CheckInteractDistance
+CheckInteractDistance = nil
+check(byId.scream("target") == nil, "no distance check: hidden")
+CheckInteractDistance = function() error("restricted") end
+check(byId.scream("target") == nil, "distance check raising an error: hidden")
+CheckInteractDistance = saved
+
+reset()
+check(byId.innerFocus("target") == nil, "Inner Focus not learned: hidden")
+W.known[14751] = true
+check(byId.innerFocus("target") == "ok", "Inner Focus ready")
+W.cd[14751] = { NOW, 180 }
+check(byId.innerFocus("target") == nil, "Inner Focus on cooldown: hidden")
+W.cd[14751] = SECRET
+check(byId.innerFocus("target") == nil, "secret cooldown: hidden")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (priest)")
