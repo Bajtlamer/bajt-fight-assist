@@ -13,6 +13,7 @@ Range.lua
 UI.lua
 Driver.lua
 Loader.lua
+Spec.lua
 Config.lua
 Minimap.lua
 Settings.lua

@@ -9,7 +9,7 @@ local PROBES = {
     "C_Map.SetUserWaypoint", "UiMapPoint.CreateFromCoordinates", "C_SuperTrack.SetSuperTrackedUserWaypoint",
     "C_Map.GetWorldPosFromMapPos", "WorldMapFrame.AddDataProvider", "GetTrainerServiceInfo",
     "GetTrainerServiceLevelReq", "GameTooltip.SetTrainerService", "GetActionInfo", "GetMacroSpell", "IsPlayerSpell",
-    "IsTradeskillTrainer",
+    "IsTradeskillTrainer", "GetNumTalentTabs", "GetTalentTabInfo",
 }
 
 -- Resolve a dotted global name without erroring on a missing parent.
