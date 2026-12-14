@@ -110,5 +110,83 @@ local specLine = false
 for _, m in ipairs(said) do if m:find("Spec: B %(0/31/0, talents%)") then specLine = true end end
 check(specLine, "/bfa modules shows the spec")
 
+---------------------------------------------------------------------------
+-- Task 3: target kind, indicator filtering, friendly row placement
+---------------------------------------------------------------------------
+local D = BFA.Driver
+UNIT = { exists = true, dead = false, attack = false, assist = true, player = true, controlled = false }
+function UnitExists() return UNIT.exists end
+function UnitIsDeadOrGhost() return UNIT.dead end
+function UnitCanAttack() return UNIT.attack end
+function UnitCanAssist() return UNIT.assist end
+function UnitIsPlayer() return UNIT.player end
+function UnitPlayerControlled() return UNIT.controlled end
+function UnitFactionGroup() return "Alliance" end
+function UnitRace() return "Human", "Human" end
+function IsInInstance() return false, "none" end
+TargetFrame = setmetatable({ IsShown = function() return true end }, mt)
+
+check(D.TargetKind("target") == "friendly", "friendly player")
+UNIT.player = false
+check(D.TargetKind("target") == nil, "friendly NPC: no row")
+UNIT.controlled = true
+check(D.TargetKind("target") == "friendly", "friendly pet")
+UNIT.dead = true
+check(D.TargetKind("target") == nil, "dead friend: no row")
+UNIT = { exists = true, dead = false, attack = true, assist = false, player = false, controlled = false }
+check(D.TargetKind("target") == "hostile", "attackable NPC is hostile")
+UNIT.exists = false
+check(D.TargetKind("target") == nil, "no target: no row")
+
+local hostileDef, friendDef, anyDef = { id = "h" }, { id = "f", targets = "friendly" }, { id = "a", targets = "any" }
+check(D.Shows(hostileDef, "hostile") and not D.Shows(hostileDef, "friendly"), "untagged = hostile only (Hunter, Rogue unchanged)")
+check(D.Shows(friendDef, "friendly") and not D.Shows(friendDef, "hostile"), "friendly only")
+check(D.Shows(anyDef, "hostile") and D.Shows(anyDef, "friendly"), "any")
+BFA.spec = { tab = 3 }
+local okS, why = D.Shows({ id = "r", targets = "any", specs = { 1, 2 } }, "friendly")
+check(not okS and why == "spec", "hidden by spec with the reason")
+local okK, whyK = D.Shows(hostileDef, "friendly")
+check(not okK and whyK == "target kind", "hidden by target kind with the reason")
+
+-- Driver run: targeting yourself shows the friendly and "any" indicators, never the hostile ones.
+local shown, shownFriendly
+BFA.UI.ShowIndicators = function(items, friendly) shown, shownFriendly = items, friendly end
+BFA.UI.HideIndicators = function() shown = nil end
+BFA.indicators = {
+    { module = "Hunter", def = { id = "ammo", Update = function() return "ok", "i", "H" end } },
+    { module = "Priest", def = { id = "renew", targets = "friendly", Update = function() return "warn", "i", "R" end } },
+    { module = "Priest", def = { id = "fire", targets = "any", Update = function() return "ok", "i", "F" end } },
+}
+BFA.spec = { tab = nil }
+UNIT = { exists = true, dead = false, attack = false, assist = true, player = true, controlled = false }
+D.UpdateIndicators()
+local texts = {}
+for _, it in ipairs(shown or {}) do texts[#texts + 1] = it.text end
+check(table.concat(texts, ",") == "R,F" and shownFriendly == true, "self target: friendly and any indicators, no Hunter ammo")
+UNIT = { exists = true, dead = false, attack = true, assist = false, player = false, controlled = false }
+D.UpdateIndicators()
+texts = {}
+for _, it in ipairs(shown or {}) do texts[#texts + 1] = it.text end
+check(table.concat(texts, ",") == "H,F" and not shownFriendly, "hostile target: hostile and any indicators")
+UNIT = { exists = true, dead = false, attack = false, assist = true, player = false, controlled = false }
+D.UpdateIndicators()
+check(shown == nil, "friendly NPC: row hidden")
+
+-- Debug shows why an indicator is hidden
+said = {}
+UNIT = { exists = true, dead = false, attack = false, assist = true, player = true, controlled = false }
+SlashCmdList.BAJTFIGHTASSIST("debug")
+local hiddenKind = false
+for _, m in ipairs(said) do if m:find("Hunter.ammo: hidden %(target kind%)") then hiddenKind = true end end
+check(hiddenKind, "/bfa debug says an indicator is hidden by target kind")
+
+-- Real UI: a friendly row goes by the target frame even in nameplate-only mode
+BFA.UI = nil
+load(root .. "/BajtFightAssist/UI.lua", "BajtFightAssist", BFA)
+BFA.db.anchor = "nameplate"
+BFA.UI.ShowIndicators({ { state = "ok", icon = "x" } }, true)
+local lines = BFA.db.logLines
+check(lines[#lines]:find("main=target frame") ~= nil, "friendly row by the target frame in nameplate mode")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (spec)")

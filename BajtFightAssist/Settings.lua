@@ -18,10 +18,17 @@ local function Debug()
         BFA:Say(string.format("Result: %s [%s] %s ranged=%s", s, br, sub, tostring(ranged)))
     end
     BFA:Say("Items: " .. R.ItemDump("target"))
+    local kind = D.TargetKind("target")
+    BFA:Say("Target kind: " .. tostring(kind or "none (no indicator row)") .. ", spec: " .. BFA.Spec.Describe())
     for _, entry in ipairs(BFA.indicators) do
-        local ok, state, _, text = pcall(entry.def.Update, "target")
-        BFA:Say(string.format("Indicator %s.%s: %s", entry.module, entry.def.id,
-            ok and (state and (state .. " " .. tostring(text)) or "hidden (unknown)") or ("error " .. tostring(state))))
+        local shows, why = D.Shows(entry.def, kind)
+        if kind and not shows then
+            BFA:Say(string.format("Indicator %s.%s: hidden (%s)", entry.module, entry.def.id, why))
+        else
+            local ok, state, _, text = pcall(entry.def.Update, "target")
+            BFA:Say(string.format("Indicator %s.%s: %s", entry.module, entry.def.id,
+                ok and (state and (state .. " " .. tostring(text)) or "hidden (unknown)") or ("error " .. tostring(state))))
+        end
     end
 end
 
