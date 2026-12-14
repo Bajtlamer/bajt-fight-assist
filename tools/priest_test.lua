@@ -118,5 +118,79 @@ check(mod.specSpells[3][1] == 15473 and mod.specSpells[1][1] == 10060 and mod.sp
 check(mod.specNames[1] == "Discipline" and mod.specNames[2] == "Holy" and mod.specNames[3] == "Shadow", "spec names")
 check(mod.db.swpDuration == 18 and mod.db.renewDuration == 15 and mod.db.weakenedDuration == 15, "tracked durations")
 
+---------------------------------------------------------------------------
+-- Task 5: target tracking indicators (SW:P, Vampiric Embrace, Renew, Shield)
+---------------------------------------------------------------------------
+local function cast(id) mod.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", id) end
+check(defs.swp.targets == nil and defs.swp.onPlate, "SW:P: hostile, on the nameplate")
+check(defs.ve.specs[1] == 3 and defs.renew.targets == "friendly" and defs.renew.specs[1] == 1 and defs.renew.specs[2] == 2
+    and defs.shield.targets == "friendly", "tags: VE Shadow, Renew Discipline and Holy friendly, Shield friendly")
+
+reset()
+check(byId.swp("target") == nil, "SW:P not learned: hidden")
+W.known[589] = true
+W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, source = "player" } }
+local s, _, text, tip = byId.swp("target")
+check(s == "ok" and text == "0:12", "SW:P on target with time left")
+W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, source = "party1" } }
+check(byId.swp("target") == "warn", "another priest's SW:P does not count")
+W.debuffs = {}
+check(byId.swp("target") == "warn", "SW:P missing")
+W.aurasHidden = true
+cast(589)
+s, _, text, tip = byId.swp("target")
+check(s == "ok" and text == nil and tip:find("tracked") ~= nil, "SW:P tracked from cast, no guessed time")
+NOW = NOW + 19
+s, _, _, tip = byId.swp("target")
+check(s == "warn" and tip:find("tracked") ~= nil, "tracked SW:P expires after 18 s")
+GUID = "G2"
+check(byId.swp("target") == nil, "hidden auras, never seen this target: unknown")
+
+reset()
+W.known[589] = true
+GUID = nil
+cast(589)
+check(next(mod.Tracked()) == nil, "no GUID: nothing recorded")
+GUID = SECRET
+cast(589)
+check(next(mod.Tracked()) == nil, "secret GUID: nothing recorded")
+
+reset()
+W.known[15286] = true
+W.debuffs = { { name = "Vampiric Embrace", duration = 60, expires = NOW + 50 } }
+s, _, text = byId.ve("target")
+check(s == "ok" and text == "0:50", "Vampiric Embrace on target")
+
+reset()
+UNIT = { attack = false, assist = true, player = true }
+W.known[139], W.known[17] = true, true
+W.targetBuffs = { { name = "Renew", duration = 15, expires = NOW + 9 } }
+s, _, text = byId.renew("target")
+check(s == "ok" and text == "0:09", "Renew on the friend with time left")
+W.targetBuffs = {}
+check(byId.renew("target") == "warn", "Renew missing on the friend")
+check(byId.shield("target") == nil, "no shield and no Weakened Soul: hidden")
+W.debuffs = { { name = "Weakened Soul", duration = 15, expires = NOW + 7 } }
+s, _, text, tip = byId.shield("target")
+check(s == "bad" and text == "7" and tip:find("cannot shield") ~= nil, "Weakened Soul: cannot shield, seconds left")
+W.debuffs = {}
+W.targetBuffs = { { name = "Power Word: Shield", duration = 30, expires = NOW + 20 } }
+check(byId.shield("target") == "ok", "shield on the friend")
+
+reset()
+UNIT = { attack = false, assist = true, player = true }
+W.known[17] = true
+W.aurasHidden = true
+cast(17)
+s, _, text, tip = byId.shield("target")
+check(s == "bad" and text == "15" and tip:find("tracked") ~= nil, "own shield cast: Weakened Soul tracked 15 s")
+NOW = NOW + 16
+check(byId.shield("target") == "ok", "Weakened Soul over, shield still tracked")
+NOW = NOW + 15
+check(byId.shield("target") == nil, "shield and Weakened Soul gone after 30 s")
+UNIT = { attack = true, assist = false, player = false }
+W.known[139] = true
+check(byId.renew("target") == nil and byId.shield("target") == nil, "friendly indicators silent on hostile units (older Core)")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (priest)")

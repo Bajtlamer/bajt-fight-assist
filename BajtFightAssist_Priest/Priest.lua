@@ -120,14 +120,220 @@ local TRAINERS = {
 }
 
 ---------------------------------------------------------------------------
--- Events and tracking state (filled by the indicator sections below)
+-- Spells (any learned rank counts; casts and auras are matched by name, which all ranks share)
 ---------------------------------------------------------------------------
-local function ResetTracking() end
-local function OnEvent() end
+local SWP = { 589, 594, 970, 992, 2767, 10892, 10893, 10894, 25367, 25368 }
+local VE = { 15286 }
+local RENEW = { 139, 6074, 6075, 6076, 6077, 6078, 10927, 10928, 10929, 25315, 25221, 25222 }
+local SHIELD = { 17, 592, 600, 3747, 6065, 6066, 10898, 10899, 10900, 10901, 25217, 25218 }
+local WEAKENED_SOUL = 6788
+
+local function Db() return BFA.modules.Priest.db end
+
+---------------------------------------------------------------------------
+-- Tracking from your own casts. tracked[guid][spell name] = { at, expires, absent, src = "cast"|"seen"|"expired" }
+---------------------------------------------------------------------------
+local tracked = {}
+
+local function ReadGuid(unit)
+    local ok, g = Try(UnitGUID, unit)
+    return ok and g or nil
+end
+
+local function Prune(now)
+    local n = 0
+    for _ in pairs(tracked) do n = n + 1 end
+    if n < 60 then return end
+    for guid, spells in pairs(tracked) do
+        local live = false
+        for _, t in pairs(spells) do
+            if t.expires and now <= t.expires + 60 then live = true end
+        end
+        if not live then tracked[guid] = nil end
+    end
+end
+
+local function Record(guid, name, duration, now)
+    Prune(now)
+    tracked[guid] = tracked[guid] or {}
+    tracked[guid][name] = { at = now, expires = now + duration, src = "cast" }
+end
+
+-- Harmful spells go on the attackable target; helpful ones on a friendly target, otherwise on yourself (the client
+-- self-casts a heal when the target cannot be assisted).
+local CAST_RULES -- name -> { helpful = bool, durationKey = string }, built lazily (spell names need the client)
+
+local function Rules()
+    if CAST_RULES then return CAST_RULES end
+    CAST_RULES = {}
+    local function add(ids, helpful, durationKey)
+        local name = SpellNameIcon(ids[1])
+        if name then CAST_RULES[name] = { helpful = helpful, durationKey = durationKey } end
+    end
+    add(SWP, false, "swpDuration")
+    add(VE, false, "veDuration")
+    add(RENEW, true, "renewDuration")
+    add(SHIELD, true, "shieldDuration")
+    return CAST_RULES
+end
+
+local function OnCast(spellID)
+    if IsSecret(spellID) or type(spellID) ~= "number" then return end
+    local name = SpellNameIcon(spellID)
+    local rule = name and Rules()[name]
+    if not rule then return end
+    local guid
+    if rule.helpful then
+        local okA, assist = Try(UnitCanAssist, "player", "target")
+        guid = (okA and assist) and ReadGuid("target") or ReadGuid("player")
+    else
+        local okA, attack = Try(UnitCanAttack, "player", "target")
+        guid = (okA and attack) and ReadGuid("target") or nil
+    end
+    Log(string.format("cast %s spell=%s guid=%s", name, tostring(spellID), tostring(guid)))
+    if not guid then return end -- unknown target: record nothing rather than a guess
+    local now, db = GetTime(), Db()
+    Record(guid, name, db[rule.durationKey], now)
+    if name == SpellNameIcon(SHIELD[1]) then
+        local ws = SpellNameIcon(WEAKENED_SOUL)
+        if ws then Record(guid, ws, db.weakenedDuration, now) end
+    end
+end
+
+local function Own(source)
+    return source == nil or source == "player"
+end
+
+-- "m:ss" of the time left, when the client gives a duration (Classic often reports none for other units).
+local function TimeLeft(duration, expires)
+    local ok, text = pcall(function()
+        if duration and duration > 0 and expires and expires > 0 then
+            local left = math.max(0, math.floor(expires - GetTime() + 0.5))
+            return string.format("%d:%02d", math.floor(left / 60), left % 60)
+        end
+    end)
+    return ok and text or nil
+end
+
+-- Shared logic for an aura you keep up on the target (SW:P, Vampiric Embrace, Renew).
+-- Readable auras are the truth and correct the tracking; hidden auras fall back to what was cast or seen on this GUID.
+local function TrackedAura(unit, ids, filter, durationKey)
+    if not KnowsAny(ids) then return nil end
+    local spellName, spellIcon = SpellNameIcon(ids[1])
+    if not spellName then return nil end
+    local now = GetTime()
+    local guid = ReadGuid(unit)
+    local readable, name, icon, _, duration, expires, source = FindAura(unit, filter, function(n) return n == spellName end)
+    if readable and name and not Own(source) then name = nil end -- another priest's aura
+    if readable then
+        local spells = guid and tracked[guid]
+        local t = spells and spells[spellName]
+        if name then
+            if guid then
+                tracked[guid] = spells or {}
+                local okE, e = pcall(function() return (expires and expires > 0) and expires or nil end)
+                tracked[guid][spellName] = { at = (t and t.at) or now, expires = (okE and e) or (now + Db()[durationKey]), src = "seen" }
+            end
+            return "ok", icon or spellIcon, TimeLeft(duration, expires), spellName .. " is on the target"
+        end
+        if guid then
+            if t and t.src == "cast" and not t.absent and now - t.at > 2 then
+                Log(string.format("%s gone %.0f s after the cast (tracked duration %s s)", spellName, now - t.at,
+                    tostring(Db()[durationKey])))
+            end
+            if t and t.src == "cast" and now - t.at <= 2 then -- right after a cast the aura may not show yet
+                return "ok", spellIcon, nil, spellName .. " was just cast on the target"
+            end
+            tracked[guid] = spells or {}
+            tracked[guid][spellName] = { at = now, absent = true, src = "seen" }
+        end
+        return "warn", spellIcon, nil, spellName .. " is not on the target"
+    end
+    -- Auras are hidden (combat): what was cast or seen for this very target.
+    local t = guid and tracked[guid] and tracked[guid][spellName]
+    if not t then return nil end
+    if not t.absent and t.expires and now >= t.expires then
+        t.absent, t.src = true, "expired"
+    end
+    LogChange(spellName, "tracked absent=" .. tostring(t.absent or false) .. " src=" .. t.src)
+    if t.absent then return "warn", spellIcon, nil, spellName .. " is not on the target (tracked)" end
+    return "ok", spellIcon, nil, spellName .. " (tracked from your cast)"
+end
+
+local function SwpUpdate(unit) return TrackedAura(unit, SWP, "HARMFUL", "swpDuration") end
+local function VeUpdate(unit) return TrackedAura(unit, VE, "HARMFUL", "veDuration") end
+
+-- Friendly indicators check the unit themselves: an older Core without target kinds runs them on hostile targets too.
+local function Assistable(unit)
+    local ok, assist = Try(UnitCanAssist, "player", unit)
+    return ok and assist or false
+end
+
+local function RenewUpdate(unit)
+    if not Assistable(unit) then return nil end
+    return TrackedAura(unit, RENEW, "HELPFUL", "renewDuration")
+end
+
+-- Seconds left of a tracked or seen aura, nil when it is over or unknown.
+local function SecondsLeft(expires)
+    local ok, left = pcall(function()
+        if expires and expires > 0 then return expires - GetTime() end
+    end)
+    if ok and left and left > 0 then return left end
+end
+
+-- Weakened Soul on the friend: you cannot shield them (bad, seconds left). Shield on them: ok. Neither: hidden.
+local function ShieldUpdate(unit)
+    if not Assistable(unit) or not KnowsAny(SHIELD) then return nil end
+    local shieldName, shieldIcon = SpellNameIcon(SHIELD[1])
+    local wsName = SpellNameIcon(WEAKENED_SOUL)
+    if not shieldName then return nil end
+    local readableWs, ws, _, _, _, wsExpires = FindAura(unit, "HARMFUL", function(n) return n == wsName end)
+    local readableSh, sh = FindAura(unit, "HELPFUL", function(n) return n == shieldName end)
+    if readableWs and readableSh then
+        if ws then
+            local left = SecondsLeft(wsExpires)
+            return "bad", shieldIcon, left and tostring(math.floor(left + 0.5)) or nil, "Weakened Soul: cannot shield yet"
+        end
+        if sh then return "ok", shieldIcon, nil, shieldName .. " is on the target" end
+        return nil
+    end
+    local spells = tracked[ReadGuid(unit) or ""]
+    if not spells then return nil end
+    local wsT, shT = wsName and spells[wsName], spells[shieldName]
+    local wsLeft = wsT and not wsT.absent and SecondsLeft(wsT.expires)
+    if wsLeft then
+        return "bad", shieldIcon, tostring(math.floor(wsLeft + 0.5)), "Weakened Soul: cannot shield yet (tracked)"
+    end
+    if shT and not shT.absent and SecondsLeft(shT.expires) then
+        return "ok", shieldIcon, nil, shieldName .. " (tracked from your cast)"
+    end
+    return nil
+end
+
+local function ResetTracking()
+    tracked = {}
+end
+
+local function OnEvent(event, unit, castGUID, spellID)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        OnCast(spellID)
+    end
+end
+
+local events = CreateFrame("Frame")
+if events.RegisterUnitEvent then events:RegisterUnitEvent("UNIT_SPELLCAST_SUCCEEDED", "player") end
+events:RegisterEvent("PLAYER_DEAD")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:SetScript("OnEvent", function(_, event, unit, castGUID, spellID)
+    local ok, err = pcall(OnEvent, event, unit, castGUID, spellID)
+    if not ok then Log("event error: " .. tostring(err)) end
+end)
 
 BFA:RegisterModule("Priest", {
     OnEvent = function(...) return OnEvent(...) end, -- exposed for the offline tests
     ResetTracking = function() return ResetTracking() end,
+    Tracked = function() return tracked end,
     apiVersion = 1,
     -- Talent trees by tab index; signature spells decide the spec when the talent functions are missing.
     specNames = { "Discipline", "Holy", "Shadow" },
@@ -151,5 +357,12 @@ BFA:RegisterModule("Priest", {
         { id = 453 },   -- Mind Soothe
         { id = 9484 },  -- Shackle Undead
     },
-    indicators = {},
+    -- Update returns state ("ok"|"warn"|"bad"), icon, short text, tooltip; nil hides the indicator (unknown or irrelevant).
+    -- targets: "hostile" (default), "friendly" or "any"; specs: talent tabs (nil = every spec).
+    indicators = {
+        { id = "swp", title = "Shadow Word: Pain", order = 20, onPlate = true, Update = SwpUpdate },
+        { id = "ve", title = "Vampiric Embrace", order = 25, specs = { 3 }, Update = VeUpdate },
+        { id = "shield", title = "Power Word: Shield", order = 40, targets = "friendly", Update = ShieldUpdate },
+        { id = "renew", title = "Renew", order = 45, targets = "friendly", specs = { 1, 2 }, Update = RenewUpdate },
+    },
 })
