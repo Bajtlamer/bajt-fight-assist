@@ -242,16 +242,17 @@ local function TimeLeft(duration, expires)
     return ok and text or nil
 end
 
--- Colour by the seconds left (as shown, rounded): green, yellow under 6 s (get ready), orange under 3 s (recast now).
--- Unknown time stays green.
-local function ExpiryState(expires)
-    local ok, left = pcall(function()
-        if expires and expires > 0 then return math.floor(expires - GetTime() + 0.5) end
+-- Colour by the share of the duration left (seconds as shown, rounded): green, yellow under a third (get ready),
+-- orange under 15 % (recast now). SW:P 18 s: yellow under 6 s, orange under 3 s. Unknown time stays green.
+local function ExpiryState(duration, expires)
+    local ok, state = pcall(function()
+        if not (duration and duration > 0 and expires and expires > 0) then return "ok" end
+        local left = math.floor(expires - GetTime() + 0.5)
+        if left * 100 < duration * 15 then return "warn" end
+        if left * 3 < duration then return "yellow" end
+        return "ok"
     end)
-    if not ok or not left then return "ok" end
-    if left < 3 then return "warn" end
-    if left < 6 then return "yellow" end
-    return "ok"
+    return ok and state or "ok"
 end
 
 -- Shared logic for an aura you keep up on the target (SW:P, Vampiric Embrace, Renew).
@@ -279,8 +280,7 @@ local function TrackedAura(unit, ids, filter, durationKey)
                 local okE, e = pcall(function() return (expires and expires > 0) and expires or nil end)
                 tracked[guid][spellName] = { at = (t and t.at) or now, expires = (okE and e) or (now + Db()[durationKey]), src = "seen" }
             end
-            local okT, timed = pcall(function() return duration and duration > 0 end)
-            return (okT and timed) and ExpiryState(expires) or "ok", icon or spellIcon, TimeLeft(duration, expires),
+            return ExpiryState(duration, expires), icon or spellIcon, TimeLeft(duration, expires),
                 spellName .. " is on the target"
         end
         if guid then
@@ -304,7 +304,7 @@ local function TrackedAura(unit, ids, filter, durationKey)
     end
     LogChange(spellName, "tracked absent=" .. tostring(t.absent or false) .. " src=" .. t.src)
     if t.absent then return "warn", spellIcon, nil, spellName .. " is not on the target (tracked)", true end
-    return ExpiryState(t.expires), spellIcon, TimeLeft(t.expires and 1, t.expires), spellName .. " (tracked from your cast)"
+    return ExpiryState(Db()[durationKey], t.expires), spellIcon, TimeLeft(t.expires and 1, t.expires), spellName .. " (tracked from your cast)"
 end
 
 local function SwpUpdate(unit) return TrackedAura(unit, SWP, "HARMFUL", "swpDuration") end

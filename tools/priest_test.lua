@@ -191,6 +191,12 @@ check(s == "ok" and text == "50", "Vampiric Embrace on target")
 W.debuffs = { { name = "Vampiric Embrace", duration = 70, expires = NOW + 65 } }
 s, _, text = byId.ve("target")
 check(text == "1:05", "a minute or more: m:ss")
+W.debuffs = { { name = "Vampiric Embrace", duration = 60, expires = NOW + 21 } }
+check(byId.ve("target") == "ok", "VE 21 of 60 s: green (over a third)")
+W.debuffs = { { name = "Vampiric Embrace", duration = 60, expires = NOW + 19 } }
+check(byId.ve("target") == "yellow", "VE 19 of 60 s: yellow (under a third)")
+W.debuffs = { { name = "Vampiric Embrace", duration = 60, expires = NOW + 8 } }
+check(byId.ve("target") == "warn", "VE 8 of 60 s: orange (under 15 %)")
 
 reset()
 UNIT = { attack = false, assist = true, player = true }

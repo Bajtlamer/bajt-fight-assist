@@ -17,7 +17,7 @@ Hunter 0.4.6, Rogue 0.4.1
 
 Priest 0.2.0 (released together with Core 0.7.0)
 - Shadow Word: Pain, Vampiric Embrace and Renew show the seconds left ("13"), also in combat: counted from your cast, with the duration learned from the real aura (talents such as Improved Shadow Word: Pain). The game's own debuff icons on the nameplate are hidden by default, as they are no longer needed.
-- The ring and number change colour as they run out: green, yellow under 6 seconds, orange under 3 seconds (recast now).
+- The ring and number change colour as they run out: green, yellow under a third of the duration, orange under 15 % (recast now). Shadow Word: Pain: yellow under 6 s, orange under 3 s.
 - Shadow Word: Pain, Vampiric Embrace, Renew, Inner Fire, Fortitude and Shadowform show the missing look when they are not up.
 - Uses the Core mana indicator (casts of Flash Heal for Discipline and Holy, Mind Blast for Shadow, Smite before a spec) and the finish hint with your wand. Your show and nameplate choices for the mana indicator are kept.
 
