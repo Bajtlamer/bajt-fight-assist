@@ -68,13 +68,13 @@ check(registered.UNIT_SPELLCAST_SUCCEEDED and registered.TRAINER_SHOW and regist
 local T = BFA.Training
 check(type(T) == "table", "BFA.Training exists")
 local p = T and T.Probe() or {}
-check(#p == 14, "probe lists 14 entries (training plus talent functions)")
+check(#p == 15, "probe lists 15 entries (training, talent and spell cost functions)")
 check(p[1] and p[1].name == "C_Map.SetUserWaypoint" and p[1].ok == true, "existing function reported yes")
 check(p[2] and p[2].name == "UiMapPoint.CreateFromCoordinates" and p[2].ok == false, "missing UiMapPoint reported missing")
 check(p[5] and p[5].name == "WorldMapFrame.AddDataProvider" and p[5].ok == false, "missing parent table reported missing")
 local before = #said
 local okP, errP = pcall(SlashCmdList["BAJTFIGHTASSIST"], "probe")
-check(okP and #said - before == 14, "/bfa probe says one line per entry" .. (okP and "" or (": " .. tostring(errP))))
+check(okP and #said - before == 15, "/bfa probe says one line per entry" .. (okP and "" or (": " .. tostring(errP))))
 
 ---------------------------------------------------------------------------
 -- Task 2: reading the trainer

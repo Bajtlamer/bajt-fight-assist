@@ -1,5 +1,26 @@
 # Changelog
 
+## Core 0.7.0, Priest 0.2.0, - The game's own debuff icons on nameplates can be hidden ("Hide the game's debuff icons on nameplates" in the settings, `/bfa plateicons show|hide|auto`). Automatic: hidden when the class module asks for it (Priest), shown otherwise.
+
+Hunter 0.4.6, Rogue 0.4.1
+
+Core 0.7.0
+- Casts left: the mana indicator shows how many casts your mana still allows, counted in the last spell you cast that costs mana (before your first cast: the class default for your talent tree). The tooltip shows the percent and the spell. Capped at 99+; when the client gives no spell cost, the percent is shown as before.
+- Finish hint: WAND (wand equipped) or MELEE on a mob below 20 % health, or while your mana is below 20 %, so you do not spend mana on a nearly dead mob. Not shown on player targets.
+- LOW MANA floating text when your mana drops below 20 %, in combat only, once per fight (also right at the pull when you start low).
+- Settings window and commands: `/bfa lowmana on|off|5-50`, `/bfa finish 5-50`. Only shown for class modules that use mana.
+- `/bfa probe` also lists GetSpellPowerCost.
+- Missing buffs and debuffs are easy to spot: the icon turns grey with a red ring and a small red dot in the corner, while applied ones stay in full colour with their timer.
+
+Hunter 0.4.6, Rogue 0.4.1
+- No aspect, no pet and no poison use the new missing look (grey icon, red ring, red dot) with Core 0.7.0; with an older Core they look as before.
+
+Priest 0.2.0 (released together with Core 0.7.0)
+- Shadow Word: Pain, Vampiric Embrace and Renew show the seconds left ("13"), also in combat: counted from your cast, with the duration learned from the real aura (talents such as Improved Shadow Word: Pain). The game's own debuff icons on the nameplate are hidden by default, as they are no longer needed.
+- The ring and number change colour as they run out: green, yellow under a third of the duration, orange under 15 % (recast now). Shadow Word: Pain: yellow under 6 s, orange under 3 s.
+- Shadow Word: Pain, Vampiric Embrace, Renew, Inner Fire, Fortitude and Shadowform show the missing look when they are not up.
+- Uses the Core mana indicator (casts of Flash Heal for Discipline and Holy, Mind Blast for Shadow, Smite before a spec) and the finish hint with your wand. Your show and nameplate choices for the mana indicator are kept.
+
 ## Core 0.6.0, Priest 0.1.0
 
 Core 0.6.0

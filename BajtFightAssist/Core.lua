@@ -27,6 +27,9 @@ BFA.DEFAULTS = {
     anchor = "both", -- target | nameplate | both | screen
     floatingText = true,
     oldRankFloat = true, -- floating text when an older spell rank is cast or a newer one waits at the trainer, once per fight
+    lowManaFloat = true, -- LOW MANA floating text, in combat, once per fight (caster modules)
+    lowManaPct = 20,     -- mana percent for LOW MANA and the finish hint
+    finishPct = 20,      -- target health percent for the finish hint (wand or melee)
     scale = 1,
     npcs = false,        -- false: ignore NPC targets for the range badge
     sameSide = false,    -- false: ignore players of your own faction or race
@@ -77,6 +80,12 @@ function BFA:RegisterModule(name, def)
     self.moduleOrder[#self.moduleOrder + 1] = name
     for _, ind in ipairs(def.indicators or {}) do
         self.indicators[#self.indicators + 1] = { module = name, def = ind }
+    end
+    -- Caster modules (def.mana): Core adds the casts left and finish hint indicators.
+    if self.Mana and def.mana then
+        for _, ind in ipairs(self.Mana.Indicators(def)) do
+            self.indicators[#self.indicators + 1] = { module = name, def = ind }
+        end
     end
     table.sort(self.indicators, function(a, b) return (a.def.order or 100) < (b.def.order or 100) end)
     self:Log("Core", string.format("module %s registered: %d probes, %d indicators", name,

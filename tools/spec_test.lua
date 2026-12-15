@@ -154,7 +154,7 @@ BFA.UI.ShowIndicators = function(items, friendly) shown, shownFriendly = items, 
 BFA.UI.HideIndicators = function() shown = nil end
 BFA.indicators = {
     { module = "Hunter", def = { id = "ammo", Update = function() return "ok", "i", "H" end } },
-    { module = "Priest", def = { id = "renew", targets = "friendly", Update = function() return "warn", "i", "R" end } },
+    { module = "Priest", def = { id = "renew", targets = "friendly", Update = function() return "warn", "i", "R", "tip", true end } },
     { module = "Priest", def = { id = "fire", targets = "any", Update = function() return "ok", "i", "F" end } },
 }
 BFA.spec = { tab = nil }
@@ -163,6 +163,7 @@ D.UpdateIndicators()
 local texts = {}
 for _, it in ipairs(shown or {}) do texts[#texts + 1] = it.text end
 check(table.concat(texts, ",") == "R,F" and shownFriendly == true, "self target: friendly and any indicators, no Hunter ammo")
+check(shown[1].missing == true and not shown[2].missing, "the missing mark is passed to the row")
 UNIT = { exists = true, dead = false, attack = true, assist = false, player = false, controlled = false }
 D.UpdateIndicators()
 texts = {}
@@ -171,6 +172,22 @@ check(table.concat(texts, ",") == "H,F" and not shownFriendly, "hostile target: 
 UNIT = { exists = true, dead = false, attack = false, assist = true, player = false, controlled = false }
 D.UpdateIndicators()
 check(shown == nil, "friendly NPC: row hidden")
+
+-- A countdown changing every second is not logged each second; a state change is.
+local left = 13
+local savedIndicators = BFA.indicators
+BFA.indicators = { { module = "Priest", def = { id = "swp", Update = function() return left > 5 and "ok" or "yellow", "i", tostring(left) end } } }
+UNIT = { exists = true, dead = false, attack = true, assist = false, player = false, controlled = false }
+local function indLines()
+    local n = 0
+    for _, l in ipairs(BFA.db.logLines) do if l:find("IND swp") then n = n + 1 end end
+    return n
+end
+D.UpdateIndicators(); left = 12; D.UpdateIndicators(); left = 11; D.UpdateIndicators()
+check(indLines() == 1, "countdown seconds: one log line")
+left = 5; D.UpdateIndicators()
+check(indLines() == 2, "state change: logged")
+BFA.indicators = savedIndicators
 
 -- Debug shows why an indicator is hidden
 said = {}
@@ -186,6 +203,10 @@ load(root .. "/BajtFightAssist/UI.lua", "BajtFightAssist", BFA)
 BFA.db.anchor = "nameplate"
 BFA.UI.ShowIndicators({ { state = "ok", icon = "x" } }, true)
 local lines = BFA.db.logLines
+local ring, txt, desat, dot = BFA.UI.Look({ state = "warn", missing = true })
+check(ring == BFA.COLORS.bad and txt == BFA.COLORS.bad and desat == true and dot == true, "missing: red ring, grey icon, small red dot")
+ring, txt, desat, dot = BFA.UI.Look({ state = "ok" })
+check(ring == BFA.COLORS.ok and desat == false and dot == false, "applied: state colour, full colour icon, no dot")
 check(lines[#lines]:find("main=target frame") ~= nil, "friendly row by the target frame in nameplate mode")
 
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end

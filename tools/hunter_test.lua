@@ -128,6 +128,7 @@ reset(); W.debuffs = { { name = SECRET } }; expect("mark: secret aura name is un
 -- Aspect ----------------------------------------------------------------------------------------
 reset(); W.known[13165] = false; expect("aspect: none learned", "aspect", nil, nil)
 reset(); expect("aspect: none active", "aspect", "warn", "!")
+reset(); do local m = select(5, ind.aspect("target")); print((m == true and "PASS " or "FAIL ") .. "aspect none: marked missing"); if m ~= true then fails = fails + 1 end end
 reset(); W.buffs = { { name = "Mark of the Wild" }, { name = "Aspect of the Hawk" } }; expect("aspect: hawk active", "aspect", "ok", nil)
 
 reset(); W.aurasHidden = true; expect("aspect: auras hidden in combat", "aspect", nil, nil)
@@ -135,6 +136,7 @@ reset(); W.aurasHidden = true; expect("aspect: auras hidden in combat", "aspect"
 -- Pet ---------------------------------------------------------------------------------------------
 reset(); W.known[883] = false; expect("pet: no Call Pet", "pet", nil, nil)
 reset(); expect("pet: missing", "pet", "warn", "!")
+reset(); do local m = select(5, ind.pet("target")); print((m == true and "PASS " or "FAIL ") .. "pet none: marked missing"); if m ~= true then fails = fails + 1 end end
 reset(); W.pet = { dead = true }; expect("pet: dead", "pet", "bad", "X")
 reset(); W.pet = { hp = 100, max = 100 }; expect("pet: alive, no percentage", "pet", "ok", nil)
 reset(); W.pet = { hp = SECRET, max = 100 }; expect("pet: secret health does not matter", "pet", "ok", nil)

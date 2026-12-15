@@ -80,6 +80,7 @@ W.poison = { false, nil, nil, nil, false }
 st, icon, text = full("poisonMain"); check(st == nil, "no poison and poisons not learned: hidden")
 W.known[2842] = true
 st, icon, text = full("poisonMain"); check(st == "bad" and text == "!", "no poison although Poisons is learned: bad")
+check(select(5, full("poisonMain")) == true, "no poison: marked missing")
 GetInventoryItemID_old = GetInventoryItemID
 function GetInventoryItemID(_, slot) if slot == 17 then return nil end return 1000 + slot end
 st = full("poisonOff"); check(st == nil, "no off hand weapon: nothing for the off hand")

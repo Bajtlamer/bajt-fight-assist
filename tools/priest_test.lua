@@ -82,7 +82,7 @@ function CheckInteractDistance(_, index) if index == 3 then return W.interact3 e
 -- Load -----------------------------------------------------------------------------
 local BFA = {}
 local function load(path, ...) return assert(loadfile(path))(...) end
-for _, f in ipairs({ "Log", "Core", "Range", "Spec" }) do load(root .. "/BajtFightAssist/" .. f .. ".lua", "BajtFightAssist", BFA) end
+for _, f in ipairs({ "Log", "Core", "Range", "Spec", "Mana" }) do load(root .. "/BajtFightAssist/" .. f .. ".lua", "BajtFightAssist", BFA) end
 BFA.OnEvent("ADDON_LOADED", "BajtFightAssist")
 load(root .. "/BajtFightAssist_Priest/Priest.lua", "BajtFightAssist_Priest", {})
 mod = BFA.modules.Priest
@@ -101,6 +101,7 @@ end
 -- Task 4: registration, probes, trainers, spec data
 ---------------------------------------------------------------------------
 check(mod ~= nil, "Priest module registered")
+check(mod.hideGameAuras == true, "Priest asks Core to hide the game's own debuff icons on nameplates")
 local tr = mod.training
 local seedOk, factions = tr and tr.class == "PRIEST" and #tr.trainers > 0, {}
 for _, e in ipairs(tr and tr.trainers or {}) do
@@ -134,18 +135,42 @@ check(byId.swp("target") == nil, "SW:P not learned: hidden")
 W.known[589] = true
 W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, source = "player" } }
 local s, _, text, tip = byId.swp("target")
-check(s == "ok" and text == "0:12", "SW:P on target with time left")
+check(s == "ok" and text == "12", "SW:P on target: seconds left")
+W.debuffs = { { name = "Shadow Word: Pain", duration = 24, expires = NOW + 20, source = "player" } }
+byId.swp("target")
+check(mod.db.swpDuration == 24, "the real duration is learned (Improved Shadow Word: Pain)")
+mod.db.swpDuration = 18
+W.debuffs = { { name = "Shadow Word: Pain", duration = SECRET, expires = NOW + 20, source = "player" } }
+byId.swp("target")
+check(mod.db.swpDuration == 18, "a secret duration teaches nothing")
 W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, source = "party1" } }
 check(byId.swp("target") == "warn", "another priest's SW:P does not count")
 W.debuffs = {}
 check(byId.swp("target") == "warn", "SW:P missing")
+check(select(5, byId.swp("target")) == true, "SW:P missing is marked missing (grey icon, red ring, red dot)")
+W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, source = "player" } }
+check(select(5, byId.swp("target")) == nil, "SW:P on the target is not marked missing")
+W.debuffs = {}
 W.aurasHidden = true
 cast(589)
 s, _, text, tip = byId.swp("target")
-check(s == "ok" and text == nil and tip:find("tracked") ~= nil, "SW:P tracked from cast, no guessed time")
-NOW = NOW + 19
+check(s == "ok" and text == "18" and tip:find("tracked") ~= nil, "SW:P tracked from cast: counts down from the duration")
+NOW = NOW + 5
+s, _, text = byId.swp("target")
+check(text == "13", "tracked SW:P: 13 seconds left after 5 s")
+NOW = NOW + 7
+s, _, text = byId.swp("target")
+check(s == "ok" and text == "6", "6 seconds left: still green")
+NOW = NOW + 1
+s, _, text = byId.swp("target")
+check(s == "yellow" and text == "5", "under 6 seconds: yellow")
+NOW = NOW + 3
+s, _, text = byId.swp("target")
+check(s == "warn" and text == "2", "under 3 seconds: orange, recast")
+NOW = NOW + 3
 s, _, _, tip = byId.swp("target")
 check(s == "warn" and tip:find("tracked") ~= nil, "tracked SW:P expires after 18 s")
+check(select(5, byId.swp("target")) == true, "tracked SW:P gone: marked missing")
 GUID = "G2"
 check(byId.swp("target") == nil, "hidden auras, never seen this target: unknown")
 
@@ -162,16 +187,28 @@ reset()
 W.known[15286] = true
 W.debuffs = { { name = "Vampiric Embrace", duration = 60, expires = NOW + 50 } }
 s, _, text = byId.ve("target")
-check(s == "ok" and text == "0:50", "Vampiric Embrace on target")
+check(s == "ok" and text == "50", "Vampiric Embrace on target")
+W.debuffs = { { name = "Vampiric Embrace", duration = 70, expires = NOW + 65 } }
+s, _, text = byId.ve("target")
+check(text == "1:05", "a minute or more: m:ss")
+W.debuffs = { { name = "Vampiric Embrace", duration = 60, expires = NOW + 21 } }
+check(byId.ve("target") == "ok", "VE 21 of 60 s: green (over a third)")
+W.debuffs = { { name = "Vampiric Embrace", duration = 60, expires = NOW + 19 } }
+check(byId.ve("target") == "yellow", "VE 19 of 60 s: yellow (under a third)")
+W.debuffs = { { name = "Vampiric Embrace", duration = 60, expires = NOW + 8 } }
+check(byId.ve("target") == "warn", "VE 8 of 60 s: orange (under 15 %)")
 
 reset()
 UNIT = { attack = false, assist = true, player = true }
 W.known[139], W.known[17] = true, true
 W.targetBuffs = { { name = "Renew", duration = 15, expires = NOW + 9 } }
 s, _, text = byId.renew("target")
-check(s == "ok" and text == "0:09", "Renew on the friend with time left")
+check(s == "ok" and text == "9", "Renew on the friend with time left")
+W.targetBuffs = { { name = "Renew", duration = 15, expires = NOW + 4 } }
+check(byId.renew("target") == "yellow", "readable Renew with 4 seconds left: yellow")
 W.targetBuffs = {}
 check(byId.renew("target") == "warn", "Renew missing on the friend")
+check(select(5, byId.renew("target")) == true, "Renew missing: marked missing")
 check(byId.shield("target") == nil, "no shield and no Weakened Soul: hidden")
 W.debuffs = { { name = "Weakened Soul", duration = 15, expires = NOW + 7 } }
 s, _, text, tip = byId.shield("target")
@@ -218,10 +255,12 @@ W.aurasHidden = false
 W.buffs = {}
 s, _, text = byId.innerFire("target")
 check(s == "warn" and text == "!", "Inner Fire missing")
+check(select(5, byId.innerFire("target")) == true, "Inner Fire missing: marked missing")
 
 reset()
 W.known[1243] = true
 check(byId.fortitude("target") == "warn", "Fortitude missing on you")
+check(select(5, byId.fortitude("target")) == true, "Fortitude missing: marked missing")
 W.buffs = { { name = "Power Word: Fortitude" } }
 check(byId.fortitude("target") == nil, "Fortitude present: hidden")
 W.buffs = { { name = "Prayer of Fortitude" } }
@@ -241,9 +280,14 @@ W.form = 1
 check(byId.shadowform("target") == nil, "Shadowform on (form index): hidden")
 W.form = 0
 check(byId.shadowform("target") == "warn", "Shadowform off: warn")
+check(select(5, byId.shadowform("target")) == true, "Shadowform off: marked missing")
 W.form = SECRET
 check(byId.shadowform("target") == nil, "secret form: unknown")
 
+check(mod.mana and mod.mana.wand == true and mod.mana.spells[3][1] == 8092 and mod.mana.spells[1][1] == 2061
+    and mod.mana.spells[2][1] == 2061 and mod.mana.spells.default[1] == 585, "Priest mana spells")
+check(defs.mana ~= nil and defs.mana.targets == "any" and defs.mana.title == "Mana and casts left" and defs.finish ~= nil,
+    "Core mana and finish indicators on the Priest")
 reset()
 W.mana, W.manaMax = 280, 1000
 s, _, text = byId.mana("target")
@@ -269,6 +313,7 @@ W.targetBuffs = { { name = "Prayer of Fortitude" } }
 check(byId.friendFort("target") == nil, "Prayer of Fortitude counts on the friend")
 W.targetBuffs = {}
 check(byId.friendFort("target") == "warn", "friend missing Fortitude")
+check(select(5, byId.friendFort("target")) == true, "friend Fortitude missing: marked missing")
 W.combat = true
 check(byId.friendFort("target") == nil, "target Fortitude only out of combat")
 W.combat = false
@@ -352,7 +397,7 @@ W.known[589] = true
 W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 5, source = "party1" },
               { name = "Shadow Word: Pain", duration = 18, expires = NOW + 14, source = "player" } }
 local s9, _, t9 = byId.swp("target")
-check(s9 == "ok" and t9 == "0:14", "your SW:P found behind another priest's")
+check(s9 == "ok" and t9 == "14", "your SW:P found behind another priest's")
 
 -- Readable auras correct the tracked shield: a broken shield is not reported as on once auras are hidden.
 reset()

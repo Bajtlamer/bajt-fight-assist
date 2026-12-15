@@ -30,7 +30,7 @@ local BFA = {}
 local function load(path, ...) return assert(loadfile(path))(...) end
 -- An old saved layout from before layout version 2
 BajtFightAssistDB = { rowX = 24, rowY = -3 }
-for _, f in ipairs({ "Log", "Core", "Range", "UI", "Driver", "Loader", "Config", "Minimap", "Settings", "Spec" }) do
+for _, f in ipairs({ "Log", "Core", "Range", "UI", "Driver", "Loader", "Config", "Minimap", "Settings", "Spec", "Mana" }) do
     load(root .. "/BajtFightAssist/" .. f .. ".lua", "BajtFightAssist", BFA)
 end
 BFA.OnEvent("ADDON_LOADED", "BajtFightAssist")
@@ -80,6 +80,17 @@ check(db.scale == 1 and db.rowX == 4, "reset layout restores the defaults")
 local cyc = {}
 for _ = 1, 4 do BFA.Config.CycleSpec() cyc[#cyc + 1] = tostring(db.specOverride[BFA.Spec.CharKey()] or "auto") end
 check(table.concat(cyc, ",") == "1,2,3,auto", "spec button cycles 1, 2, 3 and back to automatic")
+
+-- A caster module adds the mana settings to the window, in a right column: the window does not grow taller
+BFA.Config.Show()
+local h0 = BFA.Config.height
+BFA:RegisterModule("Caster", { apiVersion = 1, mana = { spells = { default = { 585 } } }, indicators = {} })
+check(BFA.Mana.HasModule(), "a module with mana is loaded")
+BFA.Config.Rebuild()
+BFA.Config.Show()
+check(h0 and BFA.Config.height == h0 + 2 * 26 and BFA.Config.width >= 600,
+    "mana settings in a right column: only the two new indicator rows add height (" .. tostring(h0) .. " -> "
+    .. tostring(BFA.Config.height) .. ")")
 
 -- Window build and minimap button creation must not raise errors
 local okW, errW = pcall(function() BFA.Config.Show() BFA.Config.Toggle() BFA.Config.Toggle() end)

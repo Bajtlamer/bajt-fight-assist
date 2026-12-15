@@ -134,8 +134,9 @@ local SHADOWFORM = 15473
 local MIND_BLAST = { 8092, 8102, 8103, 8104, 8105, 8106, 10945, 10946, 10947, 25372, 25375 }
 local PSYCHIC_SCREAM = { 8122, 8124, 10888, 10890 }
 local INNER_FOCUS = { 14751 }
+local FLASH_HEAL = { 2061, 9472, 9473, 9474, 10915, 10916, 10917, 25233, 25235 }
+local SMITE = { 585, 591, 598, 984, 1004, 6060, 10933, 10934, 25363, 25364 }
 local GCD = 1.5
-local MANA = 0
 
 local function Db() return BFA.modules.Priest.db end
 
@@ -228,15 +229,30 @@ local function Own(source)
     return source == nil or source == "player"
 end
 
--- "m:ss" of the time left, when the client gives a duration (Classic often reports none for other units).
+-- Time left: seconds under a minute ("13"), else "m:ss", when the client gives a duration (Classic often reports
+-- none for other units).
 local function TimeLeft(duration, expires)
     local ok, text = pcall(function()
         if duration and duration > 0 and expires and expires > 0 then
             local left = math.max(0, math.floor(expires - GetTime() + 0.5))
+            if left < 60 then return tostring(left) end
             return string.format("%d:%02d", math.floor(left / 60), left % 60)
         end
     end)
     return ok and text or nil
+end
+
+-- Colour by the share of the duration left (seconds as shown, rounded): green, yellow under a third (get ready),
+-- orange under 15 % (recast now). SW:P 18 s: yellow under 6 s, orange under 3 s. Unknown time stays green.
+local function ExpiryState(duration, expires)
+    local ok, state = pcall(function()
+        if not (duration and duration > 0 and expires and expires > 0) then return "ok" end
+        local left = math.floor(expires - GetTime() + 0.5)
+        if left * 100 < duration * 15 then return "warn" end
+        if left * 3 < duration then return "yellow" end
+        return "ok"
+    end)
+    return ok and state or "ok"
 end
 
 -- Shared logic for an aura you keep up on the target (SW:P, Vampiric Embrace, Renew).
@@ -253,12 +269,19 @@ local function TrackedAura(unit, ids, filter, durationKey)
         local spells = guid and tracked[guid]
         local t = spells and spells[spellName]
         if name then
+            -- The real duration (talents such as Improved Shadow Word: Pain) is what the next casts count down from.
+            local okD, d = pcall(function() return (duration and duration > 0) and math.floor(duration + 0.5) or nil end)
+            if okD and d and Db()[durationKey] ~= d then
+                Log(string.format("%s duration learned: %d s (was %s)", spellName, d, tostring(Db()[durationKey])))
+                Db()[durationKey] = d
+            end
             if guid then
                 tracked[guid] = spells or {}
                 local okE, e = pcall(function() return (expires and expires > 0) and expires or nil end)
                 tracked[guid][spellName] = { at = (t and t.at) or now, expires = (okE and e) or (now + Db()[durationKey]), src = "seen" }
             end
-            return "ok", icon or spellIcon, TimeLeft(duration, expires), spellName .. " is on the target"
+            return ExpiryState(duration, expires), icon or spellIcon, TimeLeft(duration, expires),
+                spellName .. " is on the target"
         end
         if guid then
             if t and t.src == "cast" and not t.absent and now - t.at > 2 then
@@ -266,12 +289,12 @@ local function TrackedAura(unit, ids, filter, durationKey)
                     tostring(Db()[durationKey])))
             end
             if t and t.src == "cast" and now - t.at <= 2 then -- right after a cast the aura may not show yet
-                return "ok", spellIcon, nil, spellName .. " was just cast on the target"
+                return "ok", spellIcon, TimeLeft(Db()[durationKey], t.expires), spellName .. " was just cast on the target"
             end
             tracked[guid] = spells or {}
             tracked[guid][spellName] = { at = now, absent = true, src = "seen" }
         end
-        return "warn", spellIcon, nil, spellName .. " is not on the target"
+        return "warn", spellIcon, nil, spellName .. " is not on the target", true
     end
     -- Auras are hidden (combat): what was cast or seen for this very target.
     local t = guid and tracked[guid] and tracked[guid][spellName]
@@ -280,8 +303,8 @@ local function TrackedAura(unit, ids, filter, durationKey)
         t.absent, t.src = true, "expired"
     end
     LogChange(spellName, "tracked absent=" .. tostring(t.absent or false) .. " src=" .. t.src)
-    if t.absent then return "warn", spellIcon, nil, spellName .. " is not on the target (tracked)" end
-    return "ok", spellIcon, nil, spellName .. " (tracked from your cast)"
+    if t.absent then return "warn", spellIcon, nil, spellName .. " is not on the target (tracked)", true end
+    return ExpiryState(Db()[durationKey], t.expires), spellIcon, TimeLeft(t.expires and 1, t.expires), spellName .. " (tracked from your cast)"
 end
 
 local function SwpUpdate(unit) return TrackedAura(unit, SWP, "HARMFUL", "swpDuration") end
@@ -354,7 +377,7 @@ local function ShieldUpdate(unit)
 end
 
 ---------------------------------------------------------------------------
--- Your own buffs, mana
+-- Your own buffs
 ---------------------------------------------------------------------------
 local function NameSet(...)
     local set = {}
@@ -374,12 +397,12 @@ local function InnerFireUpdate()
     local readable, name, icon, charges = FindAura("player", "HELPFUL", function(n) return n == fireName end)
     if readable then
         selfTracked.innerFire = name and true or false
-        if not name then return "warn", fireIcon, "!", "Inner Fire is not on you" end
+        if not name then return "warn", fireIcon, "!", "Inner Fire is not on you", true end
         local text = (type(charges) == "number" and charges > 0) and tostring(charges) or nil
         return "ok", icon or fireIcon, text, text and ("Inner Fire: " .. text .. " charges") or "Inner Fire is on you"
     end
     if selfTracked.innerFire == true then return "ok", fireIcon, nil, "Inner Fire (tracked)" end
-    if selfTracked.innerFire == false then return "warn", fireIcon, "!", "Inner Fire is not on you (tracked)" end
+    if selfTracked.innerFire == false then return "warn", fireIcon, "!", "Inner Fire is not on you (tracked)", true end
     return nil
 end
 
@@ -392,9 +415,9 @@ local function FortitudeUpdate()
     if readable then
         selfTracked.fortitude = name and true or false
         if name then return nil end
-        return "warn", fortIcon, "!", "Power Word: Fortitude is not on you"
+        return "warn", fortIcon, "!", "Power Word: Fortitude is not on you", true
     end
-    if selfTracked.fortitude == false then return "warn", fortIcon, "!", "Power Word: Fortitude is not on you (tracked)" end
+    if selfTracked.fortitude == false then return "warn", fortIcon, "!", "Power Word: Fortitude is not on you (tracked)", true end
     return nil
 end
 
@@ -405,23 +428,7 @@ local function ShadowformUpdate()
     if not ok or type(form) ~= "number" then return nil end
     if form > 0 then return nil end
     local _, icon = SpellNameIcon(SHADOWFORM)
-    return "warn", icon, "!", "Shadowform is off"
-end
-
-local MANA_ICON = "Interface\\Icons\\INV_Potion_76"
-
--- Mana in percent: warn under 30 %, bad under 15 %, hidden when full out of combat or when the client hides it.
-local function ManaUpdate()
-    local ok, pct = pcall(function()
-        local cur, max = UnitPower("player", MANA), UnitPowerMax("player", MANA)
-        if IsSecret(cur) or IsSecret(max) or type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then return nil end
-        return math.floor(cur * 100 / max + 0.5)
-    end)
-    if not ok or not pct then return nil end
-    local okC, inCombat = Try(UnitAffectingCombat, "player")
-    if pct >= 100 and not (okC and inCombat) then return nil end
-    local state = pct < 15 and "bad" or (pct < 30 and "warn" or "ok")
-    return state, MANA_ICON, pct .. "%", string.format("Mana: %d %%", pct)
+    return "warn", icon, "!", "Shadowform is off", true
 end
 
 -- Fortitude missing on the friendly target, out of combat only (auras are hidden in combat).
@@ -433,7 +440,7 @@ local function FriendFortUpdate(unit)
     local names = NameSet(FORTITUDE, PRAYER_OF_FORTITUDE)
     local readable, name = FindAura(unit, "HELPFUL", function(n) return names[n] end)
     if not readable or name then return nil end
-    return "warn", fortIcon, "!", "Power Word: Fortitude is not on the target"
+    return "warn", fortIcon, "!", "Power Word: Fortitude is not on the target", true
 end
 
 ---------------------------------------------------------------------------
@@ -540,6 +547,11 @@ BFA:RegisterModule("Priest", {
     specNames = { "Discipline", "Holy", "Shadow" },
     specSpells = { [1] = { 10060, 14751 }, [2] = { 20711, 724 }, [3] = { 15473, 15286 } },
     training = { class = "PRIEST", trainers = TRAINERS },
+    -- The DoT indicators show the seconds left, so the game's own debuff icons on the nameplate are not needed.
+    hideGameAuras = true,
+    -- Core mana economy: casts left counted in the last mana spell cast, before that in the spec default; finish
+    -- hint says WAND when a wand is equipped.
+    mana = { spells = { [1] = FLASH_HEAL, [2] = FLASH_HEAL, [3] = MIND_BLAST, default = SMITE }, wand = true },
     -- Tracked durations in seconds while auras are hidden; the real aura corrects them whenever it can be read.
     defaults = { swpDuration = 18, veDuration = 60, renewDuration = 15, shieldDuration = 30, weakenedDuration = 15 },
     -- Spell probes for range. primary = the attack the state is judged against (first known wins). All 30 yd, no
@@ -564,7 +576,6 @@ BFA:RegisterModule("Priest", {
         { id = "innerFire", title = "Inner Fire", order = 10, targets = "any", Update = InnerFireUpdate },
         { id = "fortitude", title = "Power Word: Fortitude (you)", order = 12, targets = "any", Update = FortitudeUpdate },
         { id = "shadowform", title = "Shadowform", order = 14, targets = "any", specs = { 3 }, Update = ShadowformUpdate },
-        { id = "mana", title = "Mana", order = 16, targets = "any", onPlate = true, Update = ManaUpdate },
         { id = "swp", title = "Shadow Word: Pain", order = 20, onPlate = true, Update = SwpUpdate },
         { id = "ve", title = "Vampiric Embrace", order = 25, specs = { 3 }, Update = VeUpdate },
         { id = "mindBlast", title = "Mind Blast ready", order = 30, Update = MindBlastUpdate },

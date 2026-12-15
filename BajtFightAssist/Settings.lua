@@ -115,6 +115,39 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
     elseif cmd == "oldrank" and (arg == "on" or arg == "off") then
         db.oldRankFloat = (arg == "on")
         BFA:Say("Spell rank warning " .. arg)
+    elseif cmd == "lowmana" then
+        -- /bfa lowmana on|off|<5-50>: LOW MANA floating text and its percent (also the finish hint's mana limit)
+        local pct = tonumber(arg)
+        if arg == "on" or arg == "off" then
+            db.lowManaFloat = (arg == "on")
+            BFA:Say("Low mana warning " .. arg)
+        elseif pct and pct >= 5 and pct <= 50 then
+            db.lowManaPct = math.floor(pct)
+            BFA:Say("Low mana at " .. db.lowManaPct .. " %")
+        else
+            BFA:Say("Low mana warning " .. (db.lowManaFloat and "on" or "off") .. " at " .. db.lowManaPct
+                .. " %. Usage: /bfa lowmana on|off|5-50")
+        end
+    elseif cmd == "plateicons" then
+        -- /bfa plateicons show|hide|auto: the game's own aura icons on nameplates (auto: the class module decides)
+        if arg == "show" or arg == "hide" or arg == "auto" then
+            local value = nil
+            if arg == "hide" then value = true elseif arg == "show" then value = false end
+            BFA.GameAuras.Set(value)
+            BFA:Say("Game aura icons on nameplates: " .. arg)
+        else
+            BFA:Say("Game aura icons on nameplates: " .. (BFA.GameAuras.Wanted() and "hidden" or "shown")
+                .. ". Usage: /bfa plateicons show|hide|auto")
+        end
+    elseif cmd == "finish" then
+        -- /bfa finish <5-50>: target health percent for the WAND / MELEE hint
+        local pct = tonumber(arg)
+        if pct and pct >= 5 and pct <= 50 then
+            db.finishPct = math.floor(pct)
+            BFA:Say("Finish hint below " .. db.finishPct .. " % target health")
+        else
+            BFA:Say("Finish hint below " .. db.finishPct .. " % target health. Usage: /bfa finish 5-50")
+        end
     elseif cmd == "spec" then
         -- /bfa spec auto|1|2|3: per character override of the detected talent tree
         local tab = tonumber(arg)
@@ -139,6 +172,6 @@ SlashCmdList["BAJTFIGHTASSIST"] = function(msg)
         BFA.UI.PlaceScreenBadge()
         BFA:Say("Settings reset.")
     else
-        BFA:Say("/bfa (settings window) | train | on|off | anchor target|nameplate|both|screen | text on|off | oldrank on|off | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | spec auto|1|2|3 | scan | scale N | unlock | lock | test | debug | probe | reset")
+        BFA:Say("/bfa (settings window) | train | on|off | anchor target|nameplate|both|screen | text on|off | oldrank on|off | lowmana on|off|5-50 | finish 5-50 | plateicons show|hide|auto | mark | log on|off|clear | npc on|off | sameside on|off | bg on|off | indicator <Module.id> on|off | row X Y | modules | spec auto|1|2|3 | scan | scale N | unlock | lock | test | debug | probe | reset")
     end
 end

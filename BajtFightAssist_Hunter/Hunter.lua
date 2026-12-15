@@ -269,7 +269,7 @@ local function AspectUpdate()
         trackedAspect = name and { name = name, icon = icon, src = "seen" } or false
         LogChange("aspect", name or "none")
         if name then return "ok", icon, nil, name end
-        return "warn", hawkIcon, "!", "No aspect active"
+        return "warn", hawkIcon, "!", "No aspect active", true
     end
     -- hidden in combat: what we last saw or cast
     LogChange("secrecy", Secrecy())
@@ -278,7 +278,7 @@ local function AspectUpdate()
         return "ok", trackedAspect.icon, nil, trackedAspect.name .. " (tracked)"
     elseif trackedAspect == false then
         LogChange("aspect", "tracked none")
-        return "warn", hawkIcon, "!", "No aspect active (tracked, auras are hidden in combat)"
+        return "warn", hawkIcon, "!", "No aspect active (tracked, auras are hidden in combat)", true
     end
     return nil
 end
@@ -294,7 +294,7 @@ local function PetUpdate()
     local _, icon = SpellNameIcon(CALL_PET)
     if not UnitExists("pet") then
         LogChange("pet", "missing")
-        return "warn", icon, "!", "No pet summoned"
+        return "warn", icon, "!", "No pet summoned", true
     end
     if UnitIsDead("pet") then
         LogChange("pet", "dead")
