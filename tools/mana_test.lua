@@ -100,6 +100,13 @@ BFA.spec = { tab = 3 }; KNOWN[8092] = true; COST[8092] = { { type = 0, cost = 50
 check(M.CountedSpell(def) == 8092, "spec default for Shadow")
 M.OnCast(5019); check(M.CountedSpell(def) == 8092, "a cast without mana cost is not counted")
 M.OnCast(585); check(M.CountedSpell(def) == 585, "last cast with mana cost wins")
+W.combat = false; COST[1243] = { { type = 0, cost = 60 } }; KNOWN[1243] = true
+M.OnCast(1243); check(M.CountedSpell(def) == 585, "a buff cast out of combat is not counted")
+W.combat = true
+BFA.spec = { tab = 2 }; check(M.CountedSpell(def) == 591, "talent tree changed: the remembered spell is dropped")
+BFA.spec = { tab = 3 }; M.OnCast(585); KNOWN[585] = false
+check(M.CountedSpell(def) == 8092, "remembered spell no longer learned: dropped"); KNOWN[585] = true
+M.OnCast(585)
 
 W.mana, W.manaMax = 460, 1000
 local s, _, text, tip = ind.mana("target")
@@ -174,7 +181,7 @@ local saved = BFA.modules; BFA.modules = {}
 check(M.CheckLow() == false, "no module with mana: silent")
 BFA.modules = saved
 BFA.db.enabled = false; check(M.CheckLow() == false, "addon disabled: silent"); BFA.db.enabled = true
-M.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 591); check(M.CountedSpell(def) == 591, "cast event remembers the spell")
+KNOWN[591] = true; M.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 591); check(M.CountedSpell(def) == 591, "cast event remembers the spell")
 SlashCmdList.BAJTFIGHTASSIST("lowmana 30"); check(BFA.db.lowManaPct == 30, "/bfa lowmana 30")
 SlashCmdList.BAJTFIGHTASSIST("lowmana 80"); check(BFA.db.lowManaPct == 30, "out of range: unchanged")
 SlashCmdList.BAJTFIGHTASSIST("lowmana off"); check(BFA.db.lowManaFloat == false, "/bfa lowmana off")

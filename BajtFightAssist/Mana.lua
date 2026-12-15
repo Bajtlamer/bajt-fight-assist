@@ -13,6 +13,7 @@ local MELEE_ICON = "Interface\\Icons\\INV_Sword_04"
 local ATTACK = 6603
 local RANGED_SLOT = 18
 local lastSpell -- last spell you cast that costs mana
+local lastTab   -- talent tree when lastSpell was cast
 local warned    -- LOW MANA shown in this fight
 
 local function IsSecret(v) return v ~= nil and issecretvalue and issecretvalue(v) or false end
@@ -44,6 +45,11 @@ local function SpellIcon(id)
     if ok then return icon end
 end
 
+local function InCombat()
+    local ok, v = pcall(UnitAffectingCombat, "player")
+    return ok and not IsSecret(v) and v and true or false
+end
+
 -- Mana cost of a spell, nil when the client gives none, a secret one or 0.
 function M.Cost(id)
     local ok, cost = pcall(function()
@@ -67,8 +73,12 @@ function M.Percent()
     return math.floor(cur * 100 / max + 0.5), cur, max
 end
 
+-- Only casts in combat count (a buff before the pull is not what you fight with), and only for the talent tree
+-- they were cast in.
 function M.OnCast(spellID)
-    if M.Cost(spellID) then lastSpell = spellID end
+    if Num(spellID) and InCombat() and M.Cost(spellID) then
+        lastSpell, lastTab = spellID, BFA.spec and BFA.spec.tab
+    end
 end
 
 local function Highest(ids)
@@ -81,7 +91,7 @@ end
 
 -- The spell casts are counted in: the last one cast, else the module default of your spec, else the plain default.
 function M.CountedSpell(manaDef)
-    if lastSpell then return lastSpell end
+    if lastSpell and lastTab == (BFA.spec and BFA.spec.tab) and Known(lastSpell) then return lastSpell end
     if not manaDef or not manaDef.spells then return nil end
     local tab = BFA.spec and BFA.spec.tab
     return (tab and Highest(manaDef.spells[tab])) or Highest(manaDef.spells.default)
@@ -92,11 +102,6 @@ local function SpellLabel(id)
     local ok, sub = pcall(function() return GetSpellSubtext and GetSpellSubtext(id) end)
     if ok and type(sub) == "string" and sub ~= "" then name = name .. " (" .. sub .. ")" end
     return name
-end
-
-local function InCombat()
-    local ok, v = pcall(UnitAffectingCombat, "player")
-    return ok and not IsSecret(v) and v and true or false
 end
 
 function M.ManaUpdate(manaDef)
@@ -233,5 +238,5 @@ end)
 
 -- Test hook.
 function M.Reset()
-    lastSpell, warned = nil, nil
+    lastSpell, lastTab, warned = nil, nil, nil
 end

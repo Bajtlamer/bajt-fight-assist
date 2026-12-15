@@ -81,9 +81,16 @@ local cyc = {}
 for _ = 1, 4 do BFA.Config.CycleSpec() cyc[#cyc + 1] = tostring(db.specOverride[BFA.Spec.CharKey()] or "auto") end
 check(table.concat(cyc, ",") == "1,2,3,auto", "spec button cycles 1, 2, 3 and back to automatic")
 
--- A caster module adds the mana settings to the window
+-- A caster module adds the mana settings to the window, in a right column: the window does not grow taller
+BFA.Config.Show()
+local h0 = BFA.Config.height
 BFA:RegisterModule("Caster", { apiVersion = 1, mana = { spells = { default = { 585 } } }, indicators = {} })
 check(BFA.Mana.HasModule(), "a module with mana is loaded")
+BFA.Config.Rebuild()
+BFA.Config.Show()
+check(h0 and BFA.Config.height == h0 + 2 * 26 and BFA.Config.width >= 600,
+    "mana settings in a right column: only the two new indicator rows add height (" .. tostring(h0) .. " -> "
+    .. tostring(BFA.Config.height) .. ")")
 
 -- Window build and minimap button creation must not raise errors
 local okW, errW = pcall(function() BFA.Config.Show() BFA.Config.Toggle() BFA.Config.Toggle() end)

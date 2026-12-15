@@ -160,15 +160,6 @@ local function Build()
         function(v) C.SetMinimapShown(v) end); y = y - 26
     CheckBox(f, "Spell rank warning in fights (floating text and chat)", x, y, function() return db.oldRankFloat end,
         function(v) C.SetFlag("oldRankFloat", v) end); y = y - 30
-    -- Caster modules only (a module with a mana table): LOW MANA text and the finish hint limits.
-    if BFA.Mana and BFA.Mana.HasModule() then
-        CheckBox(f, "Low mana warning (floating text)", x, y, function() return db.lowManaFloat end,
-            function(v) C.SetFlag("lowManaFloat", v) end); y = y - 30
-        Slider(f, "Low mana at %", x, y, 5, 50, 1, function() return db.lowManaPct end,
-            function(v) db.lowManaPct = v end); y = y - 48
-        Slider(f, "Finish hint below target health %", x, y, 5, 50, 1, function() return db.finishPct end,
-            function(v) db.finishPct = v end); y = y - 52
-    end
     -- Detected talent tree (indicators of other trees are hidden) and the per character override.
     local specLabel = Label(f, "", x, y)
     Button(f, "Change", x + 250, y + 5, 90, function()
@@ -181,6 +172,20 @@ local function Build()
     end
     y = y - 34
 
+    -- Caster modules only (a module with a mana table): LOW MANA text and the finish hint limits, in a right column
+    -- beside the range badge section, so the window does not grow taller.
+    local width = 450 -- wide enough for the right column labels ("Floating text on state change")
+    if BFA.Mana and BFA.Mana.HasModule() then
+        local x2, y2 = x + 370, y
+        width = 710
+        Label(f, "Mana", x2, y2, "GameFontNormal"); y2 = y2 - 22
+        CheckBox(f, "Low mana warning (floating text)", x2, y2, function() return db.lowManaFloat end,
+            function(v) C.SetFlag("lowManaFloat", v) end); y2 = y2 - 32
+        Slider(f, "Low mana at %", x2, y2, 5, 50, 1, function() return db.lowManaPct end,
+            function(v) db.lowManaPct = v end); y2 = y2 - 48
+        Slider(f, "Finish hint below target health %", x2, y2, 5, 50, 1, function() return db.finishPct end,
+            function(v) db.finishPct = v end)
+    end
     Label(f, "Range badge", x, y, "GameFontNormal"); y = y - 22
     local anchorLabel = Label(f, "", x, y)
     local anchorBtn = Button(f, "Change", x + 250, y + 5, 90, function()
@@ -224,7 +229,8 @@ local function Build()
     Button(f, "Training", x + 210, y, 100, function() BFA.TrainingUI.Toggle() end)
     y = y - 40
 
-    f:SetSize(450, -y + 10) -- wide enough for the right column labels ("Floating text on state change")
+    C.width, C.height = width, -y + 10
+    f:SetSize(C.width, C.height)
     f:SetScript("OnShow", function() for _, r in ipairs(refreshers) do r() end end)
     f:Hide()
     return f
@@ -233,6 +239,13 @@ end
 function C.Toggle()
     if not frame then frame = Build() end
     if frame:IsShown() then frame:Hide() else frame:Show() end
+end
+
+-- Build the window again on next show (tests; a class module loaded after the window was first opened).
+function C.Rebuild()
+    if frame then frame:Hide() end
+    frame = nil
+    wipe(refreshers)
 end
 
 function C.Show()
