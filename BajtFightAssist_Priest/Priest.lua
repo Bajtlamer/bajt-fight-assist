@@ -229,11 +229,13 @@ local function Own(source)
     return source == nil or source == "player"
 end
 
--- "m:ss" of the time left, when the client gives a duration (Classic often reports none for other units).
+-- Time left: seconds under a minute ("13"), else "m:ss", when the client gives a duration (Classic often reports
+-- none for other units).
 local function TimeLeft(duration, expires)
     local ok, text = pcall(function()
         if duration and duration > 0 and expires and expires > 0 then
             local left = math.max(0, math.floor(expires - GetTime() + 0.5))
+            if left < 60 then return tostring(left) end
             return string.format("%d:%02d", math.floor(left / 60), left % 60)
         end
     end)
@@ -254,6 +256,12 @@ local function TrackedAura(unit, ids, filter, durationKey)
         local spells = guid and tracked[guid]
         local t = spells and spells[spellName]
         if name then
+            -- The real duration (talents such as Improved Shadow Word: Pain) is what the next casts count down from.
+            local okD, d = pcall(function() return (duration and duration > 0) and math.floor(duration + 0.5) or nil end)
+            if okD and d and Db()[durationKey] ~= d then
+                Log(string.format("%s duration learned: %d s (was %s)", spellName, d, tostring(Db()[durationKey])))
+                Db()[durationKey] = d
+            end
             if guid then
                 tracked[guid] = spells or {}
                 local okE, e = pcall(function() return (expires and expires > 0) and expires or nil end)
@@ -267,7 +275,7 @@ local function TrackedAura(unit, ids, filter, durationKey)
                     tostring(Db()[durationKey])))
             end
             if t and t.src == "cast" and now - t.at <= 2 then -- right after a cast the aura may not show yet
-                return "ok", spellIcon, nil, spellName .. " was just cast on the target"
+                return "ok", spellIcon, TimeLeft(Db()[durationKey], t.expires), spellName .. " was just cast on the target"
             end
             tracked[guid] = spells or {}
             tracked[guid][spellName] = { at = now, absent = true, src = "seen" }
@@ -282,7 +290,7 @@ local function TrackedAura(unit, ids, filter, durationKey)
     end
     LogChange(spellName, "tracked absent=" .. tostring(t.absent or false) .. " src=" .. t.src)
     if t.absent then return "warn", spellIcon, nil, spellName .. " is not on the target (tracked)", true end
-    return "ok", spellIcon, nil, spellName .. " (tracked from your cast)"
+    return "ok", spellIcon, TimeLeft(t.expires and 1, t.expires), spellName .. " (tracked from your cast)"
 end
 
 local function SwpUpdate(unit) return TrackedAura(unit, SWP, "HARMFUL", "swpDuration") end
@@ -525,6 +533,8 @@ BFA:RegisterModule("Priest", {
     specNames = { "Discipline", "Holy", "Shadow" },
     specSpells = { [1] = { 10060, 14751 }, [2] = { 20711, 724 }, [3] = { 15473, 15286 } },
     training = { class = "PRIEST", trainers = TRAINERS },
+    -- The DoT indicators show the seconds left, so the game's own debuff icons on the nameplate are not needed.
+    hideGameAuras = true,
     -- Core mana economy: casts left counted in the last mana spell cast, before that in the spec default; finish
     -- hint says WAND when a wand is equipped.
     mana = { spells = { [1] = FLASH_HEAL, [2] = FLASH_HEAL, [3] = MIND_BLAST, default = SMITE }, wand = true },

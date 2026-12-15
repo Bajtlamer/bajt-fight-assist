@@ -159,7 +159,10 @@ local function Build()
     CheckBox(f, "Minimap button", x + 190, y, function() return not db.minimap.hide end,
         function(v) C.SetMinimapShown(v) end); y = y - 26
     CheckBox(f, "Spell rank warning in fights (floating text and chat)", x, y, function() return db.oldRankFloat end,
-        function(v) C.SetFlag("oldRankFloat", v) end); y = y - 30
+        function(v) C.SetFlag("oldRankFloat", v) end); y = y - 26
+    CheckBox(f, "Hide the game's debuff icons on nameplates", x, y,
+        function() return BFA.GameAuras and BFA.GameAuras.Wanted() end,
+        function(v) if BFA.GameAuras then BFA.GameAuras.Set(v) end end); y = y - 30
     -- Detected talent tree (indicators of other trees are hidden) and the per character override.
     local specLabel = Label(f, "", x, y)
     Button(f, "Change", x + 250, y + 5, 90, function()

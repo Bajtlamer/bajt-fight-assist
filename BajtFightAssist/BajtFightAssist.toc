@@ -15,6 +15,7 @@ Driver.lua
 Loader.lua
 Spec.lua
 Mana.lua
+GameAuras.lua
 Config.lua
 Minimap.lua
 Settings.lua
