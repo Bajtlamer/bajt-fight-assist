@@ -139,7 +139,7 @@ W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, s
 check(byId.swp("target") == "warn", "another priest's SW:P does not count")
 W.debuffs = {}
 check(byId.swp("target") == "warn", "SW:P missing")
-check(select(5, byId.swp("target")) == true, "SW:P missing is marked missing (grey icon with a red X)")
+check(select(5, byId.swp("target")) == true, "SW:P missing is marked missing (grey icon, red ring)")
 W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, source = "player" } }
 check(select(5, byId.swp("target")) == nil, "SW:P on the target is not marked missing")
 W.debuffs = {}

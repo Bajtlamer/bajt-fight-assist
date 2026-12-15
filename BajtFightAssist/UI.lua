@@ -147,7 +147,6 @@ end
 local SLOT = 26
 local STEP = 30
 local MASK = "Interface\\CharacterFrame\\TempPortraitAlphaMask"
-local CROSS = "Interface\\RaidFrame\\ReadyCheck-NotReady" -- red X over a missing buff or debuff
 
 local function CreateRow(name)
     local row = CreateFrame("Frame", name, root)
@@ -181,11 +180,6 @@ local function Slot(row, i)
         iconMask:SetAllPoints(s.icon)
         s.icon:AddMaskTexture(iconMask)
     end
-    s.cross = s:CreateTexture(nil, "OVERLAY")
-    s.cross:SetPoint("TOPLEFT", 3, -3)
-    s.cross:SetPoint("BOTTOMRIGHT", -3, 3)
-    s.cross:SetTexture(CROSS)
-    s.cross:Hide()
     s.text = s:CreateFontString(nil, "OVERLAY")
     s.text:SetFont(FONT, 10, "OUTLINE")
     s.text:SetPoint("TOP", s, "BOTTOM", 0, -1)
@@ -235,12 +229,12 @@ local function PlacePlate(row)
     return "plate badge"
 end
 
--- How a slot looks: ring colour, text colour, grey icon, red X. A missing buff or debuff (the module's 5th return)
--- is greyed out with a red X and a red ring, so it stands apart from the applied ones at a glance.
+-- How a slot looks: ring colour, text colour, grey icon. A missing buff or debuff (the module's 5th return) is
+-- greyed out with a red ring, so it stands apart from the applied ones (full colour, timer) at a glance.
 function UI.Look(item)
-    if item.missing then return COLORS.bad, COLORS.bad, true, true end
+    if item.missing then return COLORS.bad, COLORS.bad, true end
     local c = COLORS[item.state] or COLORS.ok
-    return c, c, false, false
+    return c, c, false
 end
 
 local function Fill(row, items)
@@ -248,14 +242,13 @@ local function Fill(row, items)
     row:SetScale(BFA.db.scale)
     for i, item in ipairs(items) do
         local s = Slot(row, i)
-        local c, tc, grey, cross = UI.Look(item)
+        local c, tc, grey = UI.Look(item)
         s:ClearAllPoints()
         s:SetPoint("LEFT", row, "LEFT", (i - 1) * STEP, 0)
         s.ring:SetColorTexture(c[1], c[2], c[3], 1)
         s.icon:SetTexture(item.icon or FALLBACK_ICON)
         if s.icon.SetDesaturated then s.icon:SetDesaturated(grey) end
         if grey then s.icon:SetVertexColor(0.55, 0.55, 0.55) else s.icon:SetVertexColor(1, 1, 1) end
-        if cross then s.cross:Show() else s.cross:Hide() end
         s.text:SetText(item.text or "")
         s.text:SetTextColor(tc[1], tc[2], tc[3])
         s.tip = item.tip

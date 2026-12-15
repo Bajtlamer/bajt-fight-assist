@@ -188,9 +188,9 @@ BFA.db.anchor = "nameplate"
 BFA.UI.ShowIndicators({ { state = "ok", icon = "x" } }, true)
 local lines = BFA.db.logLines
 local ring, txt, desat, cross = BFA.UI.Look({ state = "warn", missing = true })
-check(ring == BFA.COLORS.bad and txt == BFA.COLORS.bad and desat == true and cross == true, "missing: red ring, grey icon, red X")
+check(ring == BFA.COLORS.bad and txt == BFA.COLORS.bad and desat == true and not cross, "missing: red ring, grey icon, no X")
 ring, txt, desat, cross = BFA.UI.Look({ state = "ok" })
-check(ring == BFA.COLORS.ok and desat == false and cross == false, "applied: state colour, full colour icon, no X")
+check(ring == BFA.COLORS.ok and desat == false and not cross, "applied: state colour, full colour icon, no X")
 check(lines[#lines]:find("main=target frame") ~= nil, "friendly row by the target frame in nameplate mode")
 
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end

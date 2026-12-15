@@ -8,10 +8,10 @@ Core 0.7.0
 - LOW MANA floating text when your mana drops below 20 %, in combat only, once per fight (also right at the pull when you start low).
 - Settings window and commands: `/bfa lowmana on|off|5-50`, `/bfa finish 5-50`. Only shown for class modules that use mana.
 - `/bfa probe` also lists GetSpellPowerCost.
-- Missing buffs and debuffs are easy to spot: the icon turns grey with a red X and a red ring, while applied ones stay in full colour with their timer.
+- Missing buffs and debuffs are easy to spot: the icon turns grey with a red ring, while applied ones stay in full colour with their timer.
 
 Hunter 0.4.6, Rogue 0.4.1
-- No aspect, no pet and no poison use the new missing look (grey icon, red X) with Core 0.7.0; with an older Core they look as before.
+- No aspect, no pet and no poison use the new missing look (grey icon, red ring) with Core 0.7.0; with an older Core they look as before.
 
 Priest 0.2.0 (released together with Core 0.7.0)
 - Shadow Word: Pain, Vampiric Embrace, Renew, Inner Fire, Fortitude and Shadowform show the missing look when they are not up.
