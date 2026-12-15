@@ -78,7 +78,7 @@ local function UpdateIndicators()
         local id, def = entry.def.id, entry.def
         local key = entry.module .. "." .. id
         if db.indicators[key] ~= false and D.Shows(def, kind) then
-            local ok, state, icon, text, tip = pcall(def.Update, "target")
+            local ok, state, icon, text, tip, missing = pcall(def.Update, "target")
             if not ok then
                 -- e.g. aura or health data is secret during combat: unknown right now, so hide and retry next tick
                 local msg = tostring(state):gsub("\n.*", ""):sub(1, 140)
@@ -92,7 +92,10 @@ local function UpdateIndicators()
                     indErr[key] = nil
                     BFA:Log("Driver", "indicator " .. key .. " readable again")
                 end
-                if state then items[#items + 1] = { state = state, icon = icon, text = text, tip = tip, plate = BFA:IndicatorOnPlate(key, def) } end
+                if state then
+                    items[#items + 1] = { state = state, icon = icon, text = text, tip = tip, missing = missing == true,
+                        plate = BFA:IndicatorOnPlate(key, def) }
+                end
             end
             local sig = ok and tostring(state) .. "|" .. tostring(text) or "unreadable"
             if indLast[key] ~= sig then

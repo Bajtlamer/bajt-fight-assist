@@ -272,7 +272,7 @@ local function TrackedAura(unit, ids, filter, durationKey)
             tracked[guid] = spells or {}
             tracked[guid][spellName] = { at = now, absent = true, src = "seen" }
         end
-        return "warn", spellIcon, nil, spellName .. " is not on the target"
+        return "warn", spellIcon, nil, spellName .. " is not on the target", true
     end
     -- Auras are hidden (combat): what was cast or seen for this very target.
     local t = guid and tracked[guid] and tracked[guid][spellName]
@@ -281,7 +281,7 @@ local function TrackedAura(unit, ids, filter, durationKey)
         t.absent, t.src = true, "expired"
     end
     LogChange(spellName, "tracked absent=" .. tostring(t.absent or false) .. " src=" .. t.src)
-    if t.absent then return "warn", spellIcon, nil, spellName .. " is not on the target (tracked)" end
+    if t.absent then return "warn", spellIcon, nil, spellName .. " is not on the target (tracked)", true end
     return "ok", spellIcon, nil, spellName .. " (tracked from your cast)"
 end
 
@@ -375,12 +375,12 @@ local function InnerFireUpdate()
     local readable, name, icon, charges = FindAura("player", "HELPFUL", function(n) return n == fireName end)
     if readable then
         selfTracked.innerFire = name and true or false
-        if not name then return "warn", fireIcon, "!", "Inner Fire is not on you" end
+        if not name then return "warn", fireIcon, "!", "Inner Fire is not on you", true end
         local text = (type(charges) == "number" and charges > 0) and tostring(charges) or nil
         return "ok", icon or fireIcon, text, text and ("Inner Fire: " .. text .. " charges") or "Inner Fire is on you"
     end
     if selfTracked.innerFire == true then return "ok", fireIcon, nil, "Inner Fire (tracked)" end
-    if selfTracked.innerFire == false then return "warn", fireIcon, "!", "Inner Fire is not on you (tracked)" end
+    if selfTracked.innerFire == false then return "warn", fireIcon, "!", "Inner Fire is not on you (tracked)", true end
     return nil
 end
 
@@ -393,9 +393,9 @@ local function FortitudeUpdate()
     if readable then
         selfTracked.fortitude = name and true or false
         if name then return nil end
-        return "warn", fortIcon, "!", "Power Word: Fortitude is not on you"
+        return "warn", fortIcon, "!", "Power Word: Fortitude is not on you", true
     end
-    if selfTracked.fortitude == false then return "warn", fortIcon, "!", "Power Word: Fortitude is not on you (tracked)" end
+    if selfTracked.fortitude == false then return "warn", fortIcon, "!", "Power Word: Fortitude is not on you (tracked)", true end
     return nil
 end
 
@@ -406,7 +406,7 @@ local function ShadowformUpdate()
     if not ok or type(form) ~= "number" then return nil end
     if form > 0 then return nil end
     local _, icon = SpellNameIcon(SHADOWFORM)
-    return "warn", icon, "!", "Shadowform is off"
+    return "warn", icon, "!", "Shadowform is off", true
 end
 
 -- Fortitude missing on the friendly target, out of combat only (auras are hidden in combat).
@@ -418,7 +418,7 @@ local function FriendFortUpdate(unit)
     local names = NameSet(FORTITUDE, PRAYER_OF_FORTITUDE)
     local readable, name = FindAura(unit, "HELPFUL", function(n) return names[n] end)
     if not readable or name then return nil end
-    return "warn", fortIcon, "!", "Power Word: Fortitude is not on the target"
+    return "warn", fortIcon, "!", "Power Word: Fortitude is not on the target", true
 end
 
 ---------------------------------------------------------------------------

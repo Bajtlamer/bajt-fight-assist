@@ -1,6 +1,6 @@
 # Changelog
 
-## Core 0.7.0, Priest 0.2.0
+## Core 0.7.0, Priest 0.2.0, Hunter 0.4.6, Rogue 0.4.1
 
 Core 0.7.0
 - Casts left: the mana indicator shows how many casts your mana still allows, counted in the last spell you cast that costs mana (before your first cast: the class default for your talent tree). The tooltip shows the percent and the spell. Capped at 99+; when the client gives no spell cost, the percent is shown as before.
@@ -8,8 +8,13 @@ Core 0.7.0
 - LOW MANA floating text when your mana drops below 20 %, in combat only, once per fight (also right at the pull when you start low).
 - Settings window and commands: `/bfa lowmana on|off|5-50`, `/bfa finish 5-50`. Only shown for class modules that use mana.
 - `/bfa probe` also lists GetSpellPowerCost.
+- Missing buffs and debuffs are easy to spot: the icon turns grey with a red X and a red ring, while applied ones stay in full colour with their timer.
+
+Hunter 0.4.6, Rogue 0.4.1
+- No aspect, no pet and no poison use the new missing look (grey icon, red X) with Core 0.7.0; with an older Core they look as before.
 
 Priest 0.2.0 (released together with Core 0.7.0)
+- Shadow Word: Pain, Vampiric Embrace, Renew, Inner Fire, Fortitude and Shadowform show the missing look when they are not up.
 - Uses the Core mana indicator (casts of Flash Heal for Discipline and Holy, Mind Blast for Shadow, Smite before a spec) and the finish hint with your wand. Your show and nameplate choices for the mana indicator are kept.
 
 ## Core 0.6.0, Priest 0.1.0

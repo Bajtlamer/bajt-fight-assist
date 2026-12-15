@@ -139,6 +139,10 @@ W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, s
 check(byId.swp("target") == "warn", "another priest's SW:P does not count")
 W.debuffs = {}
 check(byId.swp("target") == "warn", "SW:P missing")
+check(select(5, byId.swp("target")) == true, "SW:P missing is marked missing (grey icon with a red X)")
+W.debuffs = { { name = "Shadow Word: Pain", duration = 18, expires = NOW + 12, source = "player" } }
+check(select(5, byId.swp("target")) == nil, "SW:P on the target is not marked missing")
+W.debuffs = {}
 W.aurasHidden = true
 cast(589)
 s, _, text, tip = byId.swp("target")
@@ -146,6 +150,7 @@ check(s == "ok" and text == nil and tip:find("tracked") ~= nil, "SW:P tracked fr
 NOW = NOW + 19
 s, _, _, tip = byId.swp("target")
 check(s == "warn" and tip:find("tracked") ~= nil, "tracked SW:P expires after 18 s")
+check(select(5, byId.swp("target")) == true, "tracked SW:P gone: marked missing")
 GUID = "G2"
 check(byId.swp("target") == nil, "hidden auras, never seen this target: unknown")
 
@@ -172,6 +177,7 @@ s, _, text = byId.renew("target")
 check(s == "ok" and text == "0:09", "Renew on the friend with time left")
 W.targetBuffs = {}
 check(byId.renew("target") == "warn", "Renew missing on the friend")
+check(select(5, byId.renew("target")) == true, "Renew missing: marked missing")
 check(byId.shield("target") == nil, "no shield and no Weakened Soul: hidden")
 W.debuffs = { { name = "Weakened Soul", duration = 15, expires = NOW + 7 } }
 s, _, text, tip = byId.shield("target")
@@ -218,10 +224,12 @@ W.aurasHidden = false
 W.buffs = {}
 s, _, text = byId.innerFire("target")
 check(s == "warn" and text == "!", "Inner Fire missing")
+check(select(5, byId.innerFire("target")) == true, "Inner Fire missing: marked missing")
 
 reset()
 W.known[1243] = true
 check(byId.fortitude("target") == "warn", "Fortitude missing on you")
+check(select(5, byId.fortitude("target")) == true, "Fortitude missing: marked missing")
 W.buffs = { { name = "Power Word: Fortitude" } }
 check(byId.fortitude("target") == nil, "Fortitude present: hidden")
 W.buffs = { { name = "Prayer of Fortitude" } }
@@ -241,6 +249,7 @@ W.form = 1
 check(byId.shadowform("target") == nil, "Shadowform on (form index): hidden")
 W.form = 0
 check(byId.shadowform("target") == "warn", "Shadowform off: warn")
+check(select(5, byId.shadowform("target")) == true, "Shadowform off: marked missing")
 W.form = SECRET
 check(byId.shadowform("target") == nil, "secret form: unknown")
 
@@ -273,6 +282,7 @@ W.targetBuffs = { { name = "Prayer of Fortitude" } }
 check(byId.friendFort("target") == nil, "Prayer of Fortitude counts on the friend")
 W.targetBuffs = {}
 check(byId.friendFort("target") == "warn", "friend missing Fortitude")
+check(select(5, byId.friendFort("target")) == true, "friend Fortitude missing: marked missing")
 W.combat = true
 check(byId.friendFort("target") == nil, "target Fortitude only out of combat")
 W.combat = false

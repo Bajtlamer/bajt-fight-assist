@@ -87,7 +87,7 @@ local function PoisonUpdate(slot)
     local remaining = expiresAt[slot] and (expiresAt[slot] - GetTime()) or nil
     if remaining == nil or remaining <= 0 then
         -- no poison (or it ran out): say so only for a Rogue who has learned Poisons; unknown while the values are hidden
-        if (readable or remaining ~= nil) and KnowsPoisons() then return "bad", icon, "!", hand .. ": no poison" end
+        if (readable or remaining ~= nil) and KnowsPoisons() then return "bad", icon, "!", hand .. ": no poison", true end
         return nil
     end
     local state = remaining > 300 and "ok" or (remaining >= 60 and "warn" or "bad")
