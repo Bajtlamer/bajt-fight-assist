@@ -111,6 +111,7 @@ function BFA.OnEvent(event, arg1)
         db.indicators = db.indicators or {}
         db.training = db.training or {}
         db.trainers = db.trainers or {}
+        db.specOverride = db.specOverride or {}
         BFA:FlushPreLog()
     elseif event == "PLAYER_LOGIN" then
         local db = BFA.db

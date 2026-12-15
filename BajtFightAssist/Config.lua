@@ -37,6 +37,17 @@ function C.SetPlate(key, onPlate)
     BFA:Log("Config", "indicator " .. key .. " on nameplate = " .. tostring(onPlate and true or false))
 end
 
+-- Settings button for the spec override: automatic -> tab 1 -> 2 -> ... -> last tab -> automatic.
+function C.CycleSpec()
+    local cur = BFA.db.specOverride and BFA.db.specOverride[BFA.Spec.CharKey()]
+    local n = (BFA.spec and BFA.spec.points and #BFA.spec.points) or 3
+    local nxt = (cur or 0) + 1
+    if nxt > n then nxt = nil end
+    BFA.Spec.SetOverride(nxt)
+    BFA.Spec.Refresh()
+    return nxt
+end
+
 function C.SetMinimapShown(shown)
     BFA.db.minimap.hide = not shown
     BFA:Log("Config", "minimap button shown = " .. tostring(shown and true or false))
@@ -148,7 +159,18 @@ local function Build()
     CheckBox(f, "Minimap button", x + 190, y, function() return not db.minimap.hide end,
         function(v) C.SetMinimapShown(v) end); y = y - 26
     CheckBox(f, "Spell rank warning in fights (floating text and chat)", x, y, function() return db.oldRankFloat end,
-        function(v) C.SetFlag("oldRankFloat", v) end); y = y - 34
+        function(v) C.SetFlag("oldRankFloat", v) end); y = y - 30
+    -- Detected talent tree (indicators of other trees are hidden) and the per character override.
+    local specLabel = Label(f, "", x, y)
+    Button(f, "Change", x + 250, y + 5, 90, function()
+        C.CycleSpec()
+        for _, r in ipairs(refreshers) do r() end
+    end)
+    refreshers[#refreshers + 1] = function()
+        local over = db.specOverride and db.specOverride[BFA.Spec.CharKey()]
+        specLabel:SetText("Spec: " .. BFA.Spec.Describe() .. (over and "" or ", automatic"))
+    end
+    y = y - 34
 
     Label(f, "Range badge", x, y, "GameFontNormal"); y = y - 22
     local anchorLabel = Label(f, "", x, y)

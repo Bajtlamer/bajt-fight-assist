@@ -43,10 +43,33 @@ function D.Eligible(unit)
     return true
 end
 
--- Indicators are shown for any living attackable target, independent of the NPC filter of the range badge.
+-- "hostile" for a living attackable unit, "friendly" for a living friendly player or player's pet (yourself included),
+-- nil otherwise. Friendly NPCs (vendors, guards) get no row: every click on one would show healing warnings.
+function D.TargetKind(unit)
+    if not UnitExists(unit) or UnitIsDeadOrGhost(unit) then return nil end
+    if UnitCanAttack("player", unit) then return "hostile" end
+    if UnitCanAssist and UnitCanAssist("player", unit) and (UnitIsPlayer(unit) or (UnitPlayerControlled and UnitPlayerControlled(unit))) then
+        return "friendly"
+    end
+    return nil
+end
+
+-- Does this indicator belong on a target of this kind for the current spec? Returns false plus the reason.
+-- targets: "hostile" (default, all indicators written before friendly rows existed), "friendly" or "any".
+function D.Shows(def, kind)
+    local targets = def.targets or "hostile"
+    if targets ~= "any" and targets ~= kind then return false, "target kind" end
+    if BFA.Spec and not BFA.Spec.Matches(def.specs) then return false, "spec" end
+    return true
+end
+
+-- Indicators are shown for any living attackable target (independent of the NPC filter of the range badge) and for
+-- friendly players and pets; each indicator declares which of the two it is for.
 local function UpdateIndicators()
     local db = BFA.db
-    if not (UnitExists("target") and UnitCanAttack("player", "target") and not UnitIsDeadOrGhost("target")) then
+    local UI = BFA.UI
+    local kind = D.TargetKind("target")
+    if not kind then
         UI.HideIndicators()
         return
     end
@@ -54,7 +77,7 @@ local function UpdateIndicators()
     for _, entry in ipairs(BFA.indicators) do
         local id, def = entry.def.id, entry.def
         local key = entry.module .. "." .. id
-        if db.indicators[key] ~= false then
+        if db.indicators[key] ~= false and D.Shows(def, kind) then
             local ok, state, icon, text, tip = pcall(def.Update, "target")
             if not ok then
                 -- e.g. aura or health data is secret during combat: unknown right now, so hide and retry next tick
@@ -78,7 +101,7 @@ local function UpdateIndicators()
             end
         end
     end
-    local okShow, errShow = pcall(UI.ShowIndicators, items)
+    local okShow, errShow = pcall(UI.ShowIndicators, items, kind == "friendly")
     if not okShow then
         local msg = tostring(errShow):gsub("\n.*", ""):sub(1, 160)
         if D.lastShowError ~= msg then
@@ -87,6 +110,8 @@ local function UpdateIndicators()
         end
     end
 end
+
+D.UpdateIndicators = UpdateIndicators
 
 local driver = CreateFrame("Frame")
 local acc = 0

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the addon-list icons (64x64 TGA) for the three addons: python3 tools/generate_icons.py [--check]."""
+"""Draw the addon-list icons (64x64 TGA) for the core and the class modules: python3 tools/generate_icons.py [--check]."""
 import math
 import struct
 import sys
@@ -66,6 +66,19 @@ def dagger(d, ang, col_poison=False):
     return layer.rotate(ang, resample=Image.BICUBIC, center=(256, 256))
 
 
+def holy_symbol(d, cx, cy):
+    """Priest: a gold ring with a holy cross and short light rays."""
+    for a in range(0, 360, 30):
+        x, y = math.cos(math.radians(a)), math.sin(math.radians(a))
+        d.line([cx + x * 150, cy + y * 150, cx + x * 196, cy + y * 196], fill=GOLD_L, width=10)
+    ring(d, cx, cy, 120, 22, GOLD_D)
+    ring(d, cx, cy, 116, 12, GOLD)
+    d.rectangle([cx - 20, cy - 170, cx + 20, cy + 170], fill=GOLD)
+    d.rectangle([cx - 100, cy - 70, cx + 100, cy - 32], fill=GOLD)
+    d.rectangle([cx - 8, cy - 160, cx + 8, cy + 160], fill=GOLD_L)
+    d.ellipse([cx - 30, cy - 81, cx + 30, cy - 21], fill=STEEL)
+
+
 def emblem(kind):
     im = base()
     if kind == 'core':
@@ -75,6 +88,8 @@ def emblem(kind):
         d = ImageDraw.Draw(im)
         crosshair(d, 290, 256, 110)
         bow(d)
+    elif kind == 'priest':
+        holy_symbol(ImageDraw.Draw(im), 256, 256)
     else:
         for ang, p in ((38, False), (-38, True)):
             im.alpha_composite(dagger(None, ang, p))
@@ -93,7 +108,8 @@ def tga(img):
     return struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, 64, 64, 32, 8) + bytes(rows)
 
 
-ICONS = {'BajtFightAssist': 'core', 'BajtFightAssist_Hunter': 'hunter', 'BajtFightAssist_Rogue': 'rogue'}
+ICONS = {'BajtFightAssist': 'core', 'BajtFightAssist_Hunter': 'hunter', 'BajtFightAssist_Rogue': 'rogue',
+         'BajtFightAssist_Priest': 'priest'}
 
 if __name__ == '__main__':
     check = '--check' in sys.argv

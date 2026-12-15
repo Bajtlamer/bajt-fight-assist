@@ -196,11 +196,16 @@ local function Slot(row, i)
 end
 
 -- Where the main row goes. Never above the target frame: that is at the top edge of the screen on many layouts.
-local function PlaceMain(row)
+-- A friendly target has no badge: its row always goes by the target frame.
+local function PlaceMain(row, friendly)
     local db = BFA.db
     row:ClearAllPoints()
     local what
-    if badges.target:IsShown() then
+    if friendly then
+        if not (TargetFrame and TargetFrame:IsShown()) then return nil end
+        row:SetPoint("TOPLEFT", TargetFrame, "BOTTOMRIGHT", -40 + db.rowX, 30)
+        what = "target frame"
+    elseif badges.target:IsShown() then
         row:SetPoint("TOPLEFT", badges.target, "BOTTOMLEFT", db.rowX, db.rowY)
         what = "target badge"
     elseif badges.screen:IsShown() then
@@ -245,15 +250,17 @@ local function Fill(row, items)
 end
 
 -- items: array of { state = a key of BFA.COLORS ("ok"|"warn"|"bad"|"yellow"|"lime"), icon = texture, text = string|nil, tip = string|nil, plate = bool|nil }
-function UI.ShowIndicators(items)
+-- friendly: the target is a friendly player or pet. The plate badge is hostile only, so the main row by the target
+-- frame is used whatever the anchor, and the plate row stays hidden.
+function UI.ShowIndicators(items, friendly)
     local db = BFA.db
-    local plateOnly = (db.anchor == "nameplate")
+    local plateOnly = (db.anchor == "nameplate") and not friendly
     local plateItems = {}
     for _, item in ipairs(items) do
-        if plateOnly or item.plate then plateItems[#plateItems + 1] = item end
+        if not friendly and (plateOnly or item.plate) then plateItems[#plateItems + 1] = item end
     end
 
-    local mainWhere = (not plateOnly) and #items > 0 and PlaceMain(rows.main) or nil
+    local mainWhere = (not plateOnly) and #items > 0 and PlaceMain(rows.main, friendly) or nil
     Fill(rows.main, mainWhere and items or {})
 
     local plateWhere = #plateItems > 0 and PlacePlate(rows.plate) or nil
