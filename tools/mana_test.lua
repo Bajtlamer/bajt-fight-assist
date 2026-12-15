@@ -149,5 +149,38 @@ check(logged, "Core logs the module's own indicator")
 BFA:RegisterModule("Plain", { apiVersion = 1, indicators = {} })
 check(count("Plain.mana") == 0 and count("Plain.finish") == 0, "module without mana gets nothing")
 
+---------------------------------------------------------------------------
+-- Task 2: LOW MANA floating text, settings commands
+---------------------------------------------------------------------------
+local floats = {}
+BFA.UI = { FloatText = function(t, c, d) floats[#floats + 1] = t; floatColor, floatTime = c, d return true end }
+W.manaMax = 1000
+W.combat = false; W.mana = 100; M.OnEvent("UNIT_POWER_UPDATE", "player"); check(#floats == 0, "never out of combat")
+W.combat = true; M.OnEvent("PLAYER_REGEN_DISABLED")
+check(floats[1] == "LOW MANA" and floatColor == BFA.COLORS.warn and floatTime == 2, "fires at the pull when already low")
+M.OnEvent("UNIT_POWER_UPDATE", "player"); check(#floats == 1, "once per fight")
+M.OnEvent("UNIT_POWER_UPDATE", "target"); check(#floats == 1, "other units ignored")
+M.OnEvent("PLAYER_REGEN_ENABLED"); M.OnEvent("PLAYER_REGEN_DISABLED"); check(#floats == 2, "again in the next fight")
+M.OnEvent("PLAYER_REGEN_ENABLED"); W.mana = 200; M.OnEvent("PLAYER_REGEN_DISABLED"); check(#floats == 2, "exactly 20 %: not below")
+W.mana = 190; BFA.db.lowManaFloat = false; M.OnEvent("UNIT_POWER_FREQUENT", "player"); check(#floats == 2, "switched off: silent")
+BFA.db.lowManaFloat = true; W.mana = SECRET; M.OnEvent("UNIT_POWER_UPDATE", "player"); check(#floats == 2, "secret mana: silent")
+W.mana = 190
+BFA.UI.FloatText = function() return false end
+M.OnEvent("UNIT_POWER_UPDATE", "player")
+BFA.UI.FloatText = function(t) floats[#floats + 1] = t return true end
+M.OnEvent("UNIT_POWER_UPDATE", "player"); check(#floats == 3, "a throttled text is tried again")
+M.OnEvent("PLAYER_REGEN_ENABLED")
+local saved = BFA.modules; BFA.modules = {}
+check(M.CheckLow() == false, "no module with mana: silent")
+BFA.modules = saved
+BFA.db.enabled = false; check(M.CheckLow() == false, "addon disabled: silent"); BFA.db.enabled = true
+M.OnEvent("UNIT_SPELLCAST_SUCCEEDED", "player", "cast", 591); check(M.CountedSpell(def) == 591, "cast event remembers the spell")
+SlashCmdList.BAJTFIGHTASSIST("lowmana 30"); check(BFA.db.lowManaPct == 30, "/bfa lowmana 30")
+SlashCmdList.BAJTFIGHTASSIST("lowmana 80"); check(BFA.db.lowManaPct == 30, "out of range: unchanged")
+SlashCmdList.BAJTFIGHTASSIST("lowmana off"); check(BFA.db.lowManaFloat == false, "/bfa lowmana off")
+SlashCmdList.BAJTFIGHTASSIST("lowmana on"); check(BFA.db.lowManaFloat == true, "/bfa lowmana on")
+SlashCmdList.BAJTFIGHTASSIST("finish 25"); check(BFA.db.finishPct == 25, "/bfa finish 25")
+SlashCmdList.BAJTFIGHTASSIST("finish 3"); check(BFA.db.finishPct == 25, "/bfa finish out of range: unchanged")
+
 if fails > 0 then print(fails .. " FAILED") os.exit(1) end
 print("ALL PASS (mana)")

@@ -13,6 +13,7 @@ local MELEE_ICON = "Interface\\Icons\\INV_Sword_04"
 local ATTACK = 6603
 local RANGED_SLOT = 18
 local lastSpell -- last spell you cast that costs mana
+local warned    -- LOW MANA shown in this fight
 
 local function IsSecret(v) return v ~= nil and issecretvalue and issecretvalue(v) or false end
 local function Num(v) if type(v) == "number" and not IsSecret(v) then return v end end
@@ -184,7 +185,53 @@ function M.Indicators(def)
     return out
 end
 
+-- A loaded module declares mana.
+function M.HasModule()
+    for _, def in pairs(BFA.modules or {}) do
+        if type(def) == "table" and type(def.mana) == "table" then return true end
+    end
+    return false
+end
+
+-- LOW MANA floating text: in combat, once per fight, when mana is strictly below the set percent.
+function M.CheckLow()
+    local db = BFA.db
+    if not db or not db.enabled or not db.lowManaFloat or warned then return false end
+    if not M.HasModule() or not InCombat() then return false end
+    local pct = M.Percent()
+    if not pct or pct >= (db.lowManaPct or 20) then return false end
+    local shown = BFA.UI and BFA.UI.FloatText and BFA.UI.FloatText("LOW MANA", BFA.COLORS.warn, 2) == true
+    if shown then
+        warned = true
+        BFA:Log("Mana", "LOW MANA at " .. pct .. " %")
+    end
+    return shown and true or false
+end
+
+function M.OnEvent(event, unit, _, spellID)
+    if event == "UNIT_SPELLCAST_SUCCEEDED" then
+        if unit == "player" then M.OnCast(spellID) end
+    elseif event == "UNIT_POWER_UPDATE" or event == "UNIT_POWER_FREQUENT" then
+        if unit == "player" then M.CheckLow() end
+    elseif event == "PLAYER_REGEN_DISABLED" then
+        M.CheckLow()
+    elseif event == "PLAYER_REGEN_ENABLED" then
+        warned = nil
+    end
+end
+
+local ev = CreateFrame("Frame")
+for _, e in ipairs({ "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED" }) do pcall(ev.RegisterEvent, ev, e) end
+-- Unit events for the player only where the client allows it; events the client does not know are skipped.
+for _, e in ipairs({ "UNIT_SPELLCAST_SUCCEEDED", "UNIT_POWER_UPDATE", "UNIT_POWER_FREQUENT" }) do
+    if not (ev.RegisterUnitEvent and pcall(ev.RegisterUnitEvent, ev, e, "player")) then pcall(ev.RegisterEvent, ev, e) end
+end
+ev:SetScript("OnEvent", function(_, event, ...)
+    local ok, err = pcall(M.OnEvent, event, ...)
+    if not ok then BFA:Log("Mana", "event error: " .. tostring(err)) end
+end)
+
 -- Test hook.
 function M.Reset()
-    lastSpell = nil
+    lastSpell, warned = nil, nil
 end

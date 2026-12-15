@@ -160,6 +160,15 @@ local function Build()
         function(v) C.SetMinimapShown(v) end); y = y - 26
     CheckBox(f, "Spell rank warning in fights (floating text and chat)", x, y, function() return db.oldRankFloat end,
         function(v) C.SetFlag("oldRankFloat", v) end); y = y - 30
+    -- Caster modules only (a module with a mana table): LOW MANA text and the finish hint limits.
+    if BFA.Mana and BFA.Mana.HasModule() then
+        CheckBox(f, "Low mana warning (floating text)", x, y, function() return db.lowManaFloat end,
+            function(v) C.SetFlag("lowManaFloat", v) end); y = y - 30
+        Slider(f, "Low mana at %", x, y, 5, 50, 1, function() return db.lowManaPct end,
+            function(v) db.lowManaPct = v end); y = y - 48
+        Slider(f, "Finish hint below target health %", x, y, 5, 50, 1, function() return db.finishPct end,
+            function(v) db.finishPct = v end); y = y - 52
+    end
     -- Detected talent tree (indicators of other trees are hidden) and the per character override.
     local specLabel = Label(f, "", x, y)
     Button(f, "Change", x + 250, y + 5, 90, function()
