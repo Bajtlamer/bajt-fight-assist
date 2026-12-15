@@ -82,7 +82,7 @@ function CheckInteractDistance(_, index) if index == 3 then return W.interact3 e
 -- Load -----------------------------------------------------------------------------
 local BFA = {}
 local function load(path, ...) return assert(loadfile(path))(...) end
-for _, f in ipairs({ "Log", "Core", "Range", "Spec" }) do load(root .. "/BajtFightAssist/" .. f .. ".lua", "BajtFightAssist", BFA) end
+for _, f in ipairs({ "Log", "Core", "Range", "Spec", "Mana" }) do load(root .. "/BajtFightAssist/" .. f .. ".lua", "BajtFightAssist", BFA) end
 BFA.OnEvent("ADDON_LOADED", "BajtFightAssist")
 load(root .. "/BajtFightAssist_Priest/Priest.lua", "BajtFightAssist_Priest", {})
 mod = BFA.modules.Priest
@@ -244,6 +244,10 @@ check(byId.shadowform("target") == "warn", "Shadowform off: warn")
 W.form = SECRET
 check(byId.shadowform("target") == nil, "secret form: unknown")
 
+check(mod.mana and mod.mana.wand == true and mod.mana.spells[3][1] == 8092 and mod.mana.spells[1][1] == 2061
+    and mod.mana.spells[2][1] == 2061 and mod.mana.spells.default[1] == 585, "Priest mana spells")
+check(defs.mana ~= nil and defs.mana.targets == "any" and defs.mana.title == "Mana and casts left" and defs.finish ~= nil,
+    "Core mana and finish indicators on the Priest")
 reset()
 W.mana, W.manaMax = 280, 1000
 s, _, text = byId.mana("target")

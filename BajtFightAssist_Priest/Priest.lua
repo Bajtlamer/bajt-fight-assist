@@ -134,8 +134,9 @@ local SHADOWFORM = 15473
 local MIND_BLAST = { 8092, 8102, 8103, 8104, 8105, 8106, 10945, 10946, 10947, 25372, 25375 }
 local PSYCHIC_SCREAM = { 8122, 8124, 10888, 10890 }
 local INNER_FOCUS = { 14751 }
+local FLASH_HEAL = { 2061, 9472, 9473, 9474, 10915, 10916, 10917, 25233, 25235 }
+local SMITE = { 585, 591, 598, 984, 1004, 6060, 10933, 10934, 25363, 25364 }
 local GCD = 1.5
-local MANA = 0
 
 local function Db() return BFA.modules.Priest.db end
 
@@ -354,7 +355,7 @@ local function ShieldUpdate(unit)
 end
 
 ---------------------------------------------------------------------------
--- Your own buffs, mana
+-- Your own buffs
 ---------------------------------------------------------------------------
 local function NameSet(...)
     local set = {}
@@ -406,22 +407,6 @@ local function ShadowformUpdate()
     if form > 0 then return nil end
     local _, icon = SpellNameIcon(SHADOWFORM)
     return "warn", icon, "!", "Shadowform is off"
-end
-
-local MANA_ICON = "Interface\\Icons\\INV_Potion_76"
-
--- Mana in percent: warn under 30 %, bad under 15 %, hidden when full out of combat or when the client hides it.
-local function ManaUpdate()
-    local ok, pct = pcall(function()
-        local cur, max = UnitPower("player", MANA), UnitPowerMax("player", MANA)
-        if IsSecret(cur) or IsSecret(max) or type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then return nil end
-        return math.floor(cur * 100 / max + 0.5)
-    end)
-    if not ok or not pct then return nil end
-    local okC, inCombat = Try(UnitAffectingCombat, "player")
-    if pct >= 100 and not (okC and inCombat) then return nil end
-    local state = pct < 15 and "bad" or (pct < 30 and "warn" or "ok")
-    return state, MANA_ICON, pct .. "%", string.format("Mana: %d %%", pct)
 end
 
 -- Fortitude missing on the friendly target, out of combat only (auras are hidden in combat).
@@ -540,6 +525,9 @@ BFA:RegisterModule("Priest", {
     specNames = { "Discipline", "Holy", "Shadow" },
     specSpells = { [1] = { 10060, 14751 }, [2] = { 20711, 724 }, [3] = { 15473, 15286 } },
     training = { class = "PRIEST", trainers = TRAINERS },
+    -- Core mana economy: casts left counted in the last mana spell cast, before that in the spec default; finish
+    -- hint says WAND when a wand is equipped.
+    mana = { spells = { [1] = FLASH_HEAL, [2] = FLASH_HEAL, [3] = MIND_BLAST, default = SMITE }, wand = true },
     -- Tracked durations in seconds while auras are hidden; the real aura corrects them whenever it can be read.
     defaults = { swpDuration = 18, veDuration = 60, renewDuration = 15, shieldDuration = 30, weakenedDuration = 15 },
     -- Spell probes for range. primary = the attack the state is judged against (first known wins). All 30 yd, no
@@ -564,7 +552,6 @@ BFA:RegisterModule("Priest", {
         { id = "innerFire", title = "Inner Fire", order = 10, targets = "any", Update = InnerFireUpdate },
         { id = "fortitude", title = "Power Word: Fortitude (you)", order = 12, targets = "any", Update = FortitudeUpdate },
         { id = "shadowform", title = "Shadowform", order = 14, targets = "any", specs = { 3 }, Update = ShadowformUpdate },
-        { id = "mana", title = "Mana", order = 16, targets = "any", onPlate = true, Update = ManaUpdate },
         { id = "swp", title = "Shadow Word: Pain", order = 20, onPlate = true, Update = SwpUpdate },
         { id = "ve", title = "Vampiric Embrace", order = 25, specs = { 3 }, Update = VeUpdate },
         { id = "mindBlast", title = "Mind Blast ready", order = 30, Update = MindBlastUpdate },

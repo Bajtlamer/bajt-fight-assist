@@ -1,6 +1,6 @@
 # Mana economy: finish hint, casts left, low mana warning: design
 
-Status: draft 2026-12-15, reviewed by a builder check, awaiting approval. Builds on `docs/plan-priest-module.md` (Core 0.6.0, Priest 0.1.0, PR #4).
+Status: approved and implemented 2026-12-15, awaiting in-game check. Builds on `docs/plan-priest-module.md` (Core 0.6.0, Priest 0.1.0, PR #4).
 
 ## Intent
 

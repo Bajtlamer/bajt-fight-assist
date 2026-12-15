@@ -1,5 +1,17 @@
 # Changelog
 
+## Core 0.7.0, Priest 0.2.0
+
+Core 0.7.0
+- Casts left: the mana indicator shows how many casts your mana still allows, counted in the last spell you cast that costs mana (before your first cast: the class default for your talent tree). The tooltip shows the percent and the spell. Capped at 99+; when the client gives no spell cost, the percent is shown as before.
+- Finish hint: WAND (wand equipped) or MELEE on a mob below 20 % health, or while your mana is below 20 %, so you do not spend mana on a nearly dead mob. Not shown on player targets.
+- LOW MANA floating text when your mana drops below 20 %, in combat only, once per fight (also right at the pull when you start low).
+- Settings window and commands: `/bfa lowmana on|off|5-50`, `/bfa finish 5-50`. Only shown for class modules that use mana.
+- `/bfa probe` also lists GetSpellPowerCost.
+
+Priest 0.2.0 (released together with Core 0.7.0)
+- Uses the Core mana indicator (casts of Flash Heal for Discipline and Holy, Mind Blast for Shadow, Smite before a spec) and the finish hint with your wand. Your show and nameplate choices for the mana indicator are kept.
+
 ## Core 0.6.0, Priest 0.1.0
 
 Core 0.6.0
