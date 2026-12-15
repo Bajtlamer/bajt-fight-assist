@@ -97,7 +97,9 @@ local function UpdateIndicators()
                         plate = BFA:IndicatorOnPlate(key, def) }
                 end
             end
-            local sig = ok and tostring(state) .. "|" .. tostring(text) or "unreadable"
+            -- A countdown ("13", "1:05") changes every second: log the state and whether a number is shown, not each tick.
+            local shownText = (type(text) == "string" and text:match("^[%d:]+$")) and "#" or tostring(text)
+            local sig = ok and tostring(state) .. "|" .. shownText or "unreadable"
             if indLast[key] ~= sig then
                 indLast[key] = sig
                 BFA:Log(entry.module, "IND " .. id .. " " .. sig)

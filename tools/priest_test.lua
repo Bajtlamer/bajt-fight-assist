@@ -158,7 +158,16 @@ check(s == "ok" and text == "18" and tip:find("tracked") ~= nil, "SW:P tracked f
 NOW = NOW + 5
 s, _, text = byId.swp("target")
 check(text == "13", "tracked SW:P: 13 seconds left after 5 s")
-NOW = NOW + 14
+NOW = NOW + 7
+s, _, text = byId.swp("target")
+check(s == "ok" and text == "6", "6 seconds left: still green")
+NOW = NOW + 1
+s, _, text = byId.swp("target")
+check(s == "yellow" and text == "5", "under 6 seconds: yellow")
+NOW = NOW + 3
+s, _, text = byId.swp("target")
+check(s == "warn" and text == "2", "under 3 seconds: orange, recast")
+NOW = NOW + 3
 s, _, _, tip = byId.swp("target")
 check(s == "warn" and tip:find("tracked") ~= nil, "tracked SW:P expires after 18 s")
 check(select(5, byId.swp("target")) == true, "tracked SW:P gone: marked missing")
@@ -189,6 +198,8 @@ W.known[139], W.known[17] = true, true
 W.targetBuffs = { { name = "Renew", duration = 15, expires = NOW + 9 } }
 s, _, text = byId.renew("target")
 check(s == "ok" and text == "9", "Renew on the friend with time left")
+W.targetBuffs = { { name = "Renew", duration = 15, expires = NOW + 4 } }
+check(byId.renew("target") == "yellow", "readable Renew with 4 seconds left: yellow")
 W.targetBuffs = {}
 check(byId.renew("target") == "warn", "Renew missing on the friend")
 check(select(5, byId.renew("target")) == true, "Renew missing: marked missing")

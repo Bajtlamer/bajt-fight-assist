@@ -173,6 +173,22 @@ UNIT = { exists = true, dead = false, attack = false, assist = true, player = fa
 D.UpdateIndicators()
 check(shown == nil, "friendly NPC: row hidden")
 
+-- A countdown changing every second is not logged each second; a state change is.
+local left = 13
+local savedIndicators = BFA.indicators
+BFA.indicators = { { module = "Priest", def = { id = "swp", Update = function() return left > 5 and "ok" or "yellow", "i", tostring(left) end } } }
+UNIT = { exists = true, dead = false, attack = true, assist = false, player = false, controlled = false }
+local function indLines()
+    local n = 0
+    for _, l in ipairs(BFA.db.logLines) do if l:find("IND swp") then n = n + 1 end end
+    return n
+end
+D.UpdateIndicators(); left = 12; D.UpdateIndicators(); left = 11; D.UpdateIndicators()
+check(indLines() == 1, "countdown seconds: one log line")
+left = 5; D.UpdateIndicators()
+check(indLines() == 2, "state change: logged")
+BFA.indicators = savedIndicators
+
 -- Debug shows why an indicator is hidden
 said = {}
 UNIT = { exists = true, dead = false, attack = false, assist = true, player = true, controlled = false }
